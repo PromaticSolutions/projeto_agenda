@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   BellRing,
   Bot,
+  Megaphone,
   CalendarDays,
   CalendarRange,
   CircleUserRound,
@@ -53,6 +54,7 @@ const NAV_GROUPS = [
     items: [
       { href: "/app/reminders", label: "Lembretes", icon: BellRing },
       { href: "/app/ia", label: "Configuração IA", icon: Bot },
+      { href: "/app/campanhas", label: "Campanhas", icon: Megaphone },
       { href: "/app/whatsapp", label: "WhatsApp", icon: MessageCircle },
     ],
   },

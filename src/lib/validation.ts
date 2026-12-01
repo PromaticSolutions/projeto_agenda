@@ -107,7 +107,7 @@ export const ALLOWED_IMAGE_MIME_TYPES = [
 
 export const IMAGE_UPLOAD_ACCEPT = ALLOWED_IMAGE_MIME_TYPES.join(",");
 
-export type ImageUploadKind = "logo" | "banner";
+export type ImageUploadKind = "logo" | "banner" | "campanha";
 
 /**
  * Checagem do arquivo recebido pela Server Action. Roda no servidor de

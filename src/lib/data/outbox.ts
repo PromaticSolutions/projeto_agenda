@@ -166,6 +166,30 @@ export async function releaseMessage(
   if (error) throw error;
 }
 
+/**
+ * Devolve a mensagem à fila para sair MAIS TARDE, sem gastar a tentativa.
+ * É o que segura o ritmo das campanhas (0031): fora do horário, ou quando o
+ * mesmo salão já mandou uma nesta rodada do cron.
+ */
+export async function deferMessage(
+  message: Pick<MessageOutbox, "id" | "attempts">,
+  until: Date,
+  reason: string
+): Promise<void> {
+  const supabase = createServiceRoleSupabaseClient();
+  const { error } = await supabase
+    .from("message_outbox")
+    .update({
+      status: "pendente",
+      attempts: Math.max(0, message.attempts - 1),
+      scheduled_for: until.toISOString(),
+      last_error: reason.slice(0, 500),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", message.id);
+  if (error) throw error;
+}
+
 export async function cancelMessage(id: string, reason: string): Promise<void> {
   const supabase = createServiceRoleSupabaseClient();
   const { error } = await supabase

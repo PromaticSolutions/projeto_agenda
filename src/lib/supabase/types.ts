@@ -28,7 +28,12 @@ export type MessageOutboxKind =
   /** 0012 — mensagem disparada à mão pelo dono em /app/whatsapp. */
   | "manual"
   /** 0013 — aviso de lead da pesquisa da landing, para o dono da plataforma. */
-  | "lead";
+  | "lead"
+  /** 0031 — mensagem de uma campanha do salão. */
+  | "campanha";
+
+/** 0031 — quem a campanha alcança. */
+export type CampaignAudience = "todas" | "selecionadas" | "sumidas";
 
 export type MessageOutboxStatus =
   | "pendente"
@@ -386,6 +391,8 @@ export interface Database {
           /** Nulo = mensagem da plataforma (0017). */
           studio_id: string | null;
           booking_id: string | null;
+          /** 0031 — a campanha que gerou a mensagem. */
+          campaign_id: string | null;
           kind: MessageOutboxKind;
           to_phone: string;
           body: string;
@@ -402,6 +409,7 @@ export interface Database {
           id?: string;
           studio_id?: string | null;
           booking_id?: string | null;
+          campaign_id?: string | null;
           kind: MessageOutboxKind;
           to_phone: string;
           body: string;
@@ -962,6 +970,35 @@ export interface Database {
           created_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["agent_runs"]["Insert"]>;
+        Relationships: [];
+      };
+      /** 0031 — campanha de WhatsApp do salão. */
+      campaigns: {
+        Row: {
+          id: string;
+          studio_id: string;
+          name: string;
+          message: string;
+          image_url: string | null;
+          audience: CampaignAudience;
+          audience_days: number | null;
+          recipients: number;
+          canceled_at: string | null;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          studio_id: string;
+          name: string;
+          message: string;
+          image_url?: string | null;
+          audience: CampaignAudience;
+          audience_days?: number | null;
+          recipients?: number;
+          canceled_at?: string | null;
+          created_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["campaigns"]["Insert"]>;
         Relationships: [];
       };
       /** 0030 — linha única: a IA padrão do sistema e a cotação do dólar. */

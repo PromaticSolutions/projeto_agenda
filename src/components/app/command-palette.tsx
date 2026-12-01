@@ -6,6 +6,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import {
   BellRing,
   Bot,
+  Megaphone,
   CalendarDays,
   CalendarRange,
   CircleUserRound,
@@ -35,6 +36,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Horários", href: "/app/hours", icon: Clock },
   { label: "Lembretes", href: "/app/reminders", icon: BellRing },
   { label: "Configuração IA", href: "/app/ia", icon: Bot },
+  { label: "Campanhas", href: "/app/campanhas", icon: Megaphone },
   { label: "WhatsApp", href: "/app/whatsapp", icon: MessageCircle },
   { label: "Conta", href: "/app/account", icon: CircleUserRound },
   { label: "Assinatura", href: "/app/assinatura", icon: CreditCard },

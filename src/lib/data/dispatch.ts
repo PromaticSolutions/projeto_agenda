@@ -14,6 +14,7 @@ import {
   cancelRemindersForCanceledBookings,
   claimDueMessages,
   claimMessage,
+  deferMessage,
   enqueueReminders,
   listPendingPlatformMessageIds,
   markMessageAttemptFailed,
@@ -21,6 +22,8 @@ import {
   releaseMessage,
   requeueStuckMessages,
 } from "@/lib/data/outbox";
+import { getCampaignsByIds, type Campaign } from "@/lib/data/campaigns";
+import { CAMPAIGN_GAP_SECONDS, nextSendWindowStart } from "@/lib/campaigns";
 import {
   REMINDER_PLAN_HORIZON_MINUTES,
   planReminders,
@@ -265,6 +268,19 @@ export async function sendDueMessages(options?: {
     ? await syncPlatformWhatsApp(provider)
     : null;
 
+  /* Campanhas (0031): no máximo UMA por salão por rodada. O espaçamento já
+     foi decidido ao enfileirar, mas se o cron rodar de 5 em 5 minutos as
+     mensagens vencidas no intervalo sairiam em rajada — o que o WhatsApp
+     pune. As demais são adiadas, uma atrás da outra. */
+  const campaignIds = [
+    ...new Set(claimed.map((m) => m.campaign_id).filter((id): id is string => Boolean(id))),
+  ];
+  const campaigns: Map<string, Campaign> =
+    campaignIds.length > 0 ? await getCampaignsByIds(campaignIds) : new Map();
+  const campaignSentThisRun = new Map<string, number>();
+  const campaignImages = new Map<string, { base64: string; mimeType: string } | null>();
+  const sendWindowOpensAt = nextSendWindowStart(now);
+
   const staleBefore = new Date(now.getTime() - STALE_AFTER_MINUTES * 60_000);
   let enviadas = 0;
   let falhas = 0;
@@ -276,7 +292,9 @@ export async function sendDueMessages(options?: {
     // estúdio que passou dias desconectado e reconectou.
     // Aviso de lead não vence: o lead continua sendo um lead dias depois, e
     // é justamente quando a sessão caiu que o aviso não pode sumir.
-    if (message.kind !== "lead" && new Date(message.scheduled_for) < staleBefore) {
+    // Campanha também não vence: ela é adiada (fora do horário, ritmo), e
+    // passar de duas horas na fila é o normal dela, não um atraso.
+    if (message.kind !== "lead" && message.kind !== "campanha" && new Date(message.scheduled_for) < staleBefore) {
       await cancelMessage(message.id, "Passou da hora — não faz mais sentido enviar");
       expiradas++;
       continue;
@@ -304,12 +322,53 @@ export async function sendDueMessages(options?: {
       continue;
     }
 
+    let campaignImage: { base64: string; mimeType: string } | null = null;
+    if (message.kind === "campanha") {
+      const campaign = message.campaign_id ? campaigns.get(message.campaign_id) : undefined;
+      if (!campaign || campaign.canceled_at) {
+        await cancelMessage(message.id, "Campanha cancelada");
+        expiradas++;
+        continue;
+      }
+      if (sendWindowOpensAt) {
+        await deferMessage(message, sendWindowOpensAt, "Fora do horário de envio (9h às 20h)");
+        adiadas++;
+        continue;
+      }
+      const studioKey = message.studio_id ?? "";
+      const already = campaignSentThisRun.get(studioKey) ?? 0;
+      if (already >= 1) {
+        const gap = CAMPAIGN_GAP_SECONDS.min + Math.random() * (CAMPAIGN_GAP_SECONDS.max - CAMPAIGN_GAP_SECONDS.min);
+        await deferMessage(message, new Date(now.getTime() + already * gap * 1000), "Ritmo da campanha");
+        campaignSentThisRun.set(studioKey, already + 1);
+        adiadas++;
+        continue;
+      }
+      campaignSentThisRun.set(studioKey, 1);
+      if (campaign.image_url) {
+        if (!campaignImages.has(campaign.id)) {
+          campaignImages.set(campaign.id, await downloadCampaignImage(campaign.image_url));
+        }
+        campaignImage = campaignImages.get(campaign.id) ?? null;
+      }
+    }
+
     try {
-      const { providerMessageId } = await provider.sendText({
-        instanceName: remetente.instancia,
-        toPhone: message.to_phone,
-        body: message.body,
-      });
+      const { providerMessageId } = campaignImage
+        ? await provider.sendMedia({
+            instanceName: remetente.instancia,
+            toPhone: message.to_phone,
+            mediaType: "image",
+            mimeType: campaignImage.mimeType,
+            fileName: "campanha.jpg",
+            base64: campaignImage.base64,
+            caption: message.body,
+          })
+        : await provider.sendText({
+            instanceName: remetente.instancia,
+            toPhone: message.to_phone,
+            body: message.body,
+          });
       await markMessageSent(message.id, providerMessageId);
       enviadas++;
     } catch (cause) {
@@ -330,6 +389,21 @@ export async function sendDueMessages(options?: {
     expiradas,
     gateway: provider.name,
   };
+}
+
+/**
+ * A foto da campanha, uma vez por rodada. Falhou o download? A mensagem sai
+ * só com o texto — a cliente recebe o aviso, que é o que importa.
+ */
+async function downloadCampaignImage(url: string): Promise<{ base64: string; mimeType: string } | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+    if (!res.ok) return null;
+    const bytes = Buffer.from(await res.arrayBuffer());
+    return { base64: bytes.toString("base64"), mimeType: res.headers.get("content-type") ?? "image/jpeg" };
+  } catch {
+    return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
