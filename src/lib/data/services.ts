@@ -21,6 +21,8 @@ export interface ServiceInput {
   name: string;
   price_cents: number;
   duration_min: number;
+  /** Minutos de preparo depois do atendimento — 0029. */
+  buffer_min: number;
   color: string;
   active: boolean;
   /** Observações internas, opcional. Não aparece na página pública. */

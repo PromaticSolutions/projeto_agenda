@@ -290,6 +290,12 @@ export const serviceInputSchema = z.object({
   name: z.string().trim().min(2, "Informe o nome do serviço").max(80),
   price_cents: z.number().int().min(0, "Preço não pode ser negativo"),
   duration_min: z.number().int().min(5, "Duração mínima de 5 minutos").max(600),
+  /** 0029 — preparo depois do atendimento. Zero = emenda direto na próxima cliente. */
+  buffer_min: z
+    .number()
+    .int("O tempo de preparo é em minutos inteiros")
+    .min(0, "O tempo de preparo não pode ser negativo")
+    .max(120, "Tempo de preparo de no máximo 120 minutos"),
   color: hexColorSchema,
   active: z.boolean(),
   /** Item 2 do escopo: campo opcional, uso interno. */
@@ -361,11 +367,26 @@ export const dataSubjectRequestSchema = z.object({
   message: z.string().trim().max(1000, "Mensagem muito longa").optional(),
 });
 
+/**
+ * A cliente mexe no próprio horário pelo link (0029). O token identifica o
+ * agendamento e é a única credencial; o estúdio sai da linha do banco, nunca
+ * do corpo da requisição.
+ */
+export const manageBookingSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("cancelar"), token: z.uuid("Link inválido") }),
+  z.object({
+    action: z.literal("remarcar"),
+    token: z.uuid("Link inválido"),
+    startAt: z.iso.datetime({ offset: true, error: "Escolha um horário" }),
+  }),
+]);
+
 export const bookingStatusSchema = z.enum([
   "agendado",
   "em_atendimento",
   "finalizado",
   "cancelado",
+  "faltou",
 ]);
 
 /**

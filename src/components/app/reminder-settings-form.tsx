@@ -17,6 +17,7 @@ import {
 } from "@/app/app/(dashboard)/reminders/actions";
 import { REMINDER_LEAD_TIME_OPTIONS } from "@/lib/validation";
 import {
+  MANAGE_LINK_MARKER,
   REMINDER_TEMPLATE_PRESETS,
   REMINDER_TOKENS,
   exampleReminderData,
@@ -178,6 +179,22 @@ export function ReminderSettingsForm({ settings }: { settings: ReminderSettings 
             As etiquetas coloridas são preenchidas na hora do envio, uma para cada cliente. Para
             tirar uma, clique no × ou apague como se fosse uma letra.
           </p>
+          {/* Texto salvo antes do link existir não ganha o link sozinho — a
+              mensagem é dela, e mexer nela sem pedir seria pior que avisar. */}
+          {!template.includes(MANAGE_LINK_MARKER) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2">
+              <p className="text-xs text-muted-foreground">
+                Sua mensagem não tem o link para a cliente remarcar ou cancelar sozinha.
+              </p>
+              <button
+                type="button"
+                onClick={() => applyPreset(`${template.trimEnd()} Se precisar remarcar: ${MANAGE_LINK_MARKER}`)}
+                className="text-xs font-medium text-foreground underline underline-offset-4"
+              >
+                Adicionar o link
+              </button>
+            </div>
+          )}
           {(tooShort || tooLong) && (
             <p className="text-xs text-destructive">
               {tooShort

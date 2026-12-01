@@ -33,6 +33,8 @@ function parseServiceForm(formData: FormData) {
     name: String(formData.get("name") ?? ""),
     price_cents: parsePriceReais(String(formData.get("price_reais") ?? "0")),
     duration_min: Number(formData.get("duration_min") ?? 0),
+    // Em branco é "sem preparo", e não erro: a maioria dos serviços não tem.
+    buffer_min: Number(formData.get("buffer_min") || 0),
     color: String(formData.get("color") ?? "#7C3AED"),
     active: formData.get("active") === "on",
     notes: notes === "" ? undefined : notes,

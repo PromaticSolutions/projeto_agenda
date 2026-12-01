@@ -102,7 +102,7 @@ export async function planReminderQueue(now = new Date()): Promise<{
     listBookingsForStudiosInRange(studioIds, from, to),
   ]);
 
-  const studioNameById = new Map(studios.map((s) => [s.id, s.name]));
+  const studioById = new Map(studios.map((s) => [s.id, s]));
   const serviceNameById = new Map(services.map((s) => [s.id, s.name]));
 
   const bookingsByStudio = new Map<string, typeof bookings>();
@@ -114,15 +114,16 @@ export async function planReminderQueue(now = new Date()): Promise<{
 
   const planned: PlannedMessage[] = [];
   for (const setting of settings) {
-    const studioName = studioNameById.get(setting.studio_id);
+    const studio = studioById.get(setting.studio_id);
     // Estúdio apagado com a configuração órfã: sem nome, a mensagem sairia
     // assinada em branco. Melhor pular.
-    if (!studioName) continue;
+    if (!studio) continue;
 
     planned.push(
       ...planReminders({
         now,
-        studioName,
+        studioName: studio.name,
+        studioSlug: studio.slug,
         settings: setting,
         bookings: bookingsByStudio.get(setting.studio_id) ?? [],
         serviceNameById,

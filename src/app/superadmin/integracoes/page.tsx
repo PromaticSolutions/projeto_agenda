@@ -6,8 +6,9 @@ import {
 } from "@/lib/agent/integrations";
 import { IntegrationsManager } from "@/components/superadmin/integrations-manager";
 import { MigrationNotice } from "@/components/superadmin/migration-notice";
+import { AiModuleTabs } from "@/components/superadmin/ai-module-tabs";
 
-export const metadata = { title: "Integrações — Timely Admin" };
+export const metadata = { title: "Chaves · IA — Timely Admin" };
 
 /**
  * As chaves de API de IA da plataforma. Cadastra uma vez, com apelido; o
@@ -21,15 +22,16 @@ export default async function SuperAdminIntegrationsPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-5">
-      <header className="space-y-1 border-b border-border pb-5">
+      <header className="space-y-1">
         <h1 className="flex items-center gap-2 text-xl font-semibold text-foreground">
-          <Plug className="size-5 text-primary" aria-hidden /> Integrações
+          <Plug className="size-5 text-primary" aria-hidden /> IA
         </h1>
         <p className="text-sm text-muted-foreground">
           As chaves de IA da plataforma. Pode ter várias — uma grátis para teste, uma paga para
-          quem precisa de mais — e escolher qual cada cliente usa em Agente IA.
+          quem precisa de mais. A padrão do sistema se escolhe em Modelos; a de cada salão, em Salões.
         </p>
       </header>
+      <AiModuleTabs active="chaves" />
 
       {!ready ? (
         <MigrationNotice migration="0027_ai_integrations.sql" feature="As integrações de IA" />

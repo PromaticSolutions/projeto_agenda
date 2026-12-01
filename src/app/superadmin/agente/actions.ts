@@ -50,9 +50,12 @@ const optionalId = z
   .transform((v) => v || null)
   .refine((v) => v === null || /^[0-9a-f-]{36}$/i.test(v), "Integração inválida");
 
-const configSchema = z.object({
-  integrationId: z.string().trim().regex(/^[0-9a-f-]{36}$/i, "Escolha a integração de IA"),
-  model: z.string().trim().min(1, "Escolha o modelo").max(200),
+const configSchema = z
+  .object({
+  /* Vazio = "padrão do sistema" (0030): o estúdio segue a IA escolhida em
+     /superadmin/ia/modelos, e trocar o padrão troca a dele junto. */
+  integrationId: optionalId,
+  model: z.string().trim().max(200).transform((v) => v || null),
   transcriptionIntegrationId: optionalId,
   transcriptionModel: z.string().trim().max(200).transform((v) => v || null),
   assistantName: z.string().trim().max(60).transform((v) => v || null),
@@ -61,7 +64,8 @@ const configSchema = z.object({
   canBook: z.boolean(),
   handoffHours: z.number().int().min(1).max(168),
   maxRepliesPerDay: z.number().int().min(1).max(5000),
-});
+  })
+  .refine((v) => v.integrationId === null || v.model !== null, { message: "Escolha o modelo", path: ["model"] });
 
 export type AgentConfigInput = z.input<typeof configSchema>;
 
@@ -72,8 +76,8 @@ export async function saveAgentConfigAction(studioId: string, input: AgentConfig
   const v = parsed.data;
 
   try {
-    const integration = await getIntegration(v.integrationId);
-    if (!integration) return { ok: false, error: "Essa integração não existe mais." };
+    const integration = v.integrationId ? await getIntegration(v.integrationId) : null;
+    if (v.integrationId && !integration) return { ok: false, error: "Essa integração não existe mais." };
     if (v.transcriptionIntegrationId) {
       const audio = await getIntegration(v.transcriptionIntegrationId);
       if (!audio || !canTranscribe(audio.provider)) {
@@ -82,10 +86,13 @@ export async function saveAgentConfigAction(studioId: string, input: AgentConfig
     }
 
     const patch: StudioAgentPatch = {
-      integration_id: integration.id,
+      integration_id: integration?.id ?? null,
       // Espelha o provedor para a lista do superadmin saber o que mostrar.
-      provider: integration.provider,
-      model: v.model,
+      ...(integration ? { provider: integration.provider } : {}),
+      model: integration ? v.model : null,
+      // Padrão do sistema: a chave própria antiga (0026) não pode ficar por
+      // baixo, senão ela continuaria valendo no lugar do padrão.
+      ...(integration ? {} : { api_key_encrypted: null, api_key_last4: null }),
       transcription_integration_id: v.transcriptionIntegrationId,
       transcription_model: v.transcriptionIntegrationId ? v.transcriptionModel : null,
       transcription_provider: "desligado",
@@ -111,7 +118,10 @@ export async function toggleAgentAction(studioId: string, enabled: boolean): Pro
     if (enabled) {
       const current = await getAgentConfig(studioId);
       if (!current || !(await resolveLlmConfig(current))) {
-        return { ok: false, error: "Escolha a integração e o modelo e salve antes de ligar." };
+        return {
+          ok: false,
+          error: "Sem IA para este cliente: escolha uma, ou defina a IA padrão do sistema em IA › Modelos.",
+        };
       }
     }
     await saveAgentConfig(studioId, { enabled });
@@ -186,19 +196,21 @@ export async function testAgentConnectionAction(
     const [studio, saved, integration] = await Promise.all([
       getStudioAdmin(studioId),
       getAgentConfig(studioId),
-      getIntegration(v.integrationId),
+      v.integrationId ? getIntegration(v.integrationId) : null,
     ]);
     if (!studio) return { ok: false, error: "Estúdio não encontrado.", whatsapp: await whatsappCheck };
-    if (!integration) return { ok: false, error: "Essa integração não existe mais.", whatsapp: await whatsappCheck };
+    if (v.integrationId && !integration) {
+      return { ok: false, error: "Essa integração não existe mais.", whatsapp: await whatsappCheck };
+    }
 
     const now = new Date().toISOString();
     // A configuração da tela por cima da salva (ou de uma vazia).
     const draft: StudioAgent = {
       studio_id: studioId,
       enabled: saved?.enabled ?? false,
-      provider: integration.provider,
+      provider: integration?.provider ?? saved?.provider ?? "openrouter",
       base_url: null,
-      model: v.model,
+      model: integration ? v.model : null,
       api_key_encrypted: null,
       api_key_last4: null,
       transcription_provider: "desligado",
@@ -212,7 +224,7 @@ export async function testAgentConnectionAction(
       can_book: v.canBook,
       handoff_hours: v.handoffHours,
       max_replies_per_day: v.maxRepliesPerDay,
-      integration_id: integration.id,
+      integration_id: integration?.id ?? null,
       transcription_integration_id: v.transcriptionIntegrationId,
       created_at: saved?.created_at ?? now,
       updated_at: now,

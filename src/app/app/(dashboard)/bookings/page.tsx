@@ -4,7 +4,7 @@ import { listMyServices } from "@/lib/data/services";
 import { listMyClients } from "@/lib/data/clients";
 import { listBookingsForRange } from "@/lib/data/bookings";
 import { BookingsToolbar } from "@/components/app/bookings-toolbar";
-import { BookingCard } from "@/components/app/booking-card";
+import { BookingCard, ClientActionNote } from "@/components/app/booking-card";
 import { BookingFormDialog } from "@/components/app/booking-form-dialog";
 import { BookingStatusSelect } from "@/components/app/booking-status-select";
 import { ManualBookingDialog } from "@/components/app/manual-booking-dialog";
@@ -231,6 +231,7 @@ function BookingRow({
         <p className="truncate text-sm text-muted-foreground">
           {service?.name ?? "Serviço removido"} · {formatPhoneDisplay(booking.client_phone)}
         </p>
+        <ClientActionNote booking={booking} className="mt-0.5" />
       </div>
 
       <div className="flex items-center gap-1">

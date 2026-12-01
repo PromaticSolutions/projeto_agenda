@@ -9,6 +9,7 @@ import { DateNav } from "@/components/app/date-nav";
 import { WeekStrip } from "@/components/app/week-strip";
 import { BookingStatusSelect } from "@/components/app/booking-status-select";
 import { BookingFormDialog } from "@/components/app/booking-form-dialog";
+import { ClientActionNote } from "@/components/app/booking-card";
 import { ExportPdfButton } from "@/components/app/export-pdf-button";
 import { ManualBookingDialog } from "@/components/app/manual-booking-dialog";
 import { CopyLinkButton } from "@/components/app/copy-link-button";
@@ -308,6 +309,7 @@ function BookingRows({
                 <p className="truncate text-sm text-muted-foreground">
                   {service?.name ?? "Serviço removido"} · {booking.client_phone}
                 </p>
+                <ClientActionNote booking={booking} className="mt-0.5" />
               </div>
               <div className="flex items-center gap-1">
                 <BookingFormDialog

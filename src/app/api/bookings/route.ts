@@ -3,6 +3,7 @@ import { getBookablePublicStudioBySlug } from "@/lib/data/studios";
 import { countRecentBookings, createBookingServerSide } from "@/lib/data/bookings";
 import { createBookingSchema } from "@/lib/validation";
 import { clientIpFromRequest, recordBookingConsent } from "@/lib/data/consents";
+import { getBookingManageUrl } from "@/lib/format";
 
 /**
  * Único caminho de escrita pública do sistema. Recebe o slug do estúdio +
@@ -105,6 +106,7 @@ export async function POST(request: NextRequest) {
         status: result.booking.status,
       },
       whatsapp: studio.whatsapp,
+      manageUrl: getBookingManageUrl(studio.slug, result.booking.manage_token),
       // Não muda o status da resposta: o agendamento está feito de qualquer
       // jeito. Volta para dar visibilidade a quem monitora conformidade.
       consent,

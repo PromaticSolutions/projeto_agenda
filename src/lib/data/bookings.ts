@@ -6,18 +6,22 @@ import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
   mockCreateBooking,
   mockGetBooking,
+  mockGetBookingByToken,
   mockListBookings,
+  mockPatchBooking,
   mockSearchBookings,
   mockUpdateBookingSchedule,
   mockUpdateBookingStatus,
 } from "@/lib/mock/store";
 import {
+  bookingBusyIntervals,
   getAvailableSlots,
   isSlotStillAvailable,
   localDayRangeUtc,
   nextLocalDate,
   utcToLocalDate,
 } from "@/lib/availability";
+import { detachRemindersFromBooking } from "@/lib/data/outbox";
 import { listPublicWorkingHours } from "@/lib/data/workingHours";
 import { listPublicBlocksInRange } from "@/lib/data/blocks";
 import { getPublicService } from "@/lib/data/services";
@@ -232,11 +236,10 @@ export async function createBookingServerSide(
     {
       date: dateStr,
       durationMin: service.duration_min,
+      bufferMin: service.buffer_min,
       workingHours,
       blocks: blocks.map((b) => ({ start: new Date(b.start_at), end: new Date(b.end_at) })),
-      bookings: existingBookings
-        .filter((b) => b.status !== "cancelado")
-        .map((b) => ({ start: new Date(b.start_at), end: new Date(b.end_at) })),
+      bookings: bookingBusyIntervals(existingBookings),
       now: new Date(),
     }
   );
@@ -327,14 +330,14 @@ export async function createOwnerBooking(
     listPublicBookingsInRange(input.studioId, from.toISOString(), to.toISOString()),
   ]);
 
-  const activeBookings = existingBookings
-    .filter((b) => b.status !== "cancelado")
-    .map((b) => ({ start: new Date(b.start_at), end: new Date(b.end_at) }));
-
   if (input.allowOffGrid) {
-    const overlaps = activeBookings.some(
-      (b) => input.startAt < b.end && b.start < endAt
-    );
+    /* O encaixe ignora também o tempo de preparo: é a dona decidindo, de
+       olho na própria sala, que dá para emendar. O que ele nunca aceita é
+       dois atendimentos ao mesmo tempo — por isso a conta aqui é sem preparo,
+       a mesma da exclusion constraint. */
+    const overlaps = bookingBusyIntervals(
+      existingBookings.map((b) => ({ ...b, buffer_min: 0 }))
+    ).some((b) => input.startAt < b.end && b.start < endAt);
     if (overlaps) return { ok: false, error: "conflict" };
   } else {
     const stillAvailable = isSlotStillAvailable(
@@ -342,9 +345,10 @@ export async function createOwnerBooking(
       {
         date: dateStr,
         durationMin: input.durationMin,
+        bufferMin: service.buffer_min,
         workingHours,
         blocks: blocks.map((b) => ({ start: new Date(b.start_at), end: new Date(b.end_at) })),
-        bookings: activeBookings,
+        bookings: bookingBusyIntervals(existingBookings),
         now: new Date(),
       }
     );
@@ -400,6 +404,12 @@ export interface UpdateBookingScheduleInput {
   bookingId: string;
   serviceId: string;
   startAt: Date;
+  /**
+   * Quem está remarcando. A cliente (pelo link ou pelo agente de IA) não tem
+   * sessão, então a escrita vai pela service role nos dois casos — o que muda
+   * é o registro em `client_action`, que a atendente vê no cartão.
+   */
+  by?: "estudio" | "cliente";
 }
 
 /**
@@ -431,15 +441,19 @@ export async function updateBookingSchedule(
     {
       date: dateStr,
       durationMin: service.duration_min,
+      bufferMin: service.buffer_min,
       workingHours,
       blocks: blocks.map((b) => ({ start: new Date(b.start_at), end: new Date(b.end_at) })),
-      bookings: existingBookings
-        .filter((b) => b.status !== "cancelado" && b.id !== input.bookingId)
-        .map((b) => ({ start: new Date(b.start_at), end: new Date(b.end_at) })),
+      bookings: bookingBusyIntervals(existingBookings, input.bookingId),
       now: new Date(),
     }
   );
   if (!stillAvailable) return { ok: false, error: "conflict" };
+
+  const clientAction =
+    input.by === "cliente"
+      ? { client_action: "remarcou" as const, client_action_at: new Date().toISOString() }
+      : {};
 
   if (!isSupabaseConfigured) {
     const result = mockUpdateBookingSchedule(input.bookingId, {
@@ -448,6 +462,9 @@ export async function updateBookingSchedule(
       endAt: endAt.toISOString(),
     });
     if (!result.ok) return { ok: false, error: "conflict" };
+    if (input.by === "cliente") {
+      return { ok: true, booking: mockPatchBooking(input.bookingId, clientAction) };
+    }
     return { ok: true, booking: result.booking };
   }
 
@@ -458,6 +475,7 @@ export async function updateBookingSchedule(
       service_id: input.serviceId,
       start_at: input.startAt.toISOString(),
       end_at: endAt.toISOString(),
+      ...clientAction,
     })
     .eq("id", input.bookingId)
     .eq("studio_id", input.studioId)
@@ -470,6 +488,10 @@ export async function updateBookingSchedule(
     }
     throw error;
   }
+
+  // O lembrete do horário antigo não pode sair, e o do novo precisa poder
+  // entrar — ver `detachRemindersFromBooking`.
+  await detachRemindersFromBooking(input.bookingId);
   return { ok: true, booking: data };
 }
 
@@ -492,13 +514,114 @@ export async function listOwnerAvailableSlots(
   return getAvailableSlots({
     date,
     durationMin: service.duration_min,
+    bufferMin: service.buffer_min,
     workingHours,
     blocks: blocks.map((b) => ({ start: new Date(b.start_at), end: new Date(b.end_at) })),
-    bookings: bookings
-      .filter((b) => b.status !== "cancelado")
-      .map((b) => ({ start: new Date(b.start_at), end: new Date(b.end_at) })),
+    bookings: bookingBusyIntervals(bookings),
     now: new Date(),
   }).map((slot) => ({ start: slot.start.toISOString(), end: slot.end.toISOString() }));
+}
+
+// ---------------------------------------------------------------------------
+// A cliente mexe no próprio agendamento (link da confirmação / lembrete)
+// ---------------------------------------------------------------------------
+
+/**
+ * O agendamento dono daquele token, ou null.
+ *
+ * Service role porque quem chega aqui é a cliente, sem sessão. O token é a
+ * credencial (0029): a consulta é por igualdade exata nele, então um token
+ * errado não acha nada — não existe "quase".
+ */
+export async function getBookingByManageToken(token: string): Promise<Booking | null> {
+  // Formato de uuid antes de ir ao banco: um texto qualquer faria o Postgres
+  // responder erro de sintaxe, e o erro viraria 500 em vez de "link inválido".
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(token)) return null;
+  if (!isSupabaseConfigured) return mockGetBookingByToken(token);
+
+  const supabase = createServiceRoleSupabaseClient();
+  const { data, error } = await supabase
+    .from("bookings")
+    .select("*")
+    .eq("manage_token", token)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+/**
+ * Até quando a cliente pode mexer sozinha: até o horário começar.
+ *
+ * Sem antecedência mínima de propósito. Cancelar cinco minutos antes ainda é
+ * melhor do que não aparecer — a atendente pelo menos fica sabendo, e o
+ * horário sai da conta de faltas.
+ */
+export type ClientChangeBlock = "status" | "passado";
+
+export function clientChangeBlockedBy(
+  booking: Pick<Booking, "status" | "start_at">,
+  now = new Date()
+): ClientChangeBlock | null {
+  if (booking.status !== "agendado") return "status";
+  if (new Date(booking.start_at) <= now) return "passado";
+  return null;
+}
+
+export type ClientCancelOutcome =
+  | { ok: true; booking: Booking }
+  | { ok: false; error: ClientChangeBlock };
+
+/** A cliente desiste do horário. Libera a agenda na hora. */
+export async function cancelBookingByClient(booking: Booking): Promise<ClientCancelOutcome> {
+  const blocked = clientChangeBlockedBy(booking);
+  if (blocked) return { ok: false, error: blocked };
+
+  const patch = {
+    status: "cancelado" as const,
+    client_action: "cancelou" as const,
+    client_action_at: new Date().toISOString(),
+  };
+
+  if (!isSupabaseConfigured) return { ok: true, booking: mockPatchBooking(booking.id, patch) };
+
+  const supabase = createServiceRoleSupabaseClient();
+  const { data, error } = await supabase
+    .from("bookings")
+    .update(patch)
+    .eq("id", booking.id)
+    // Só cancela se ainda estiver como a cliente viu: se a atendente marcou
+    // "em atendimento" nesse meio-tempo, o update não acha linha.
+    .eq("status", "agendado")
+    .select("*")
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) return { ok: false, error: "status" };
+
+  // O cron também cancela o lembrete de agendamento cancelado, mas só na
+  // próxima rodada; aqui ele sai da fila já.
+  await detachRemindersFromBooking(booking.id);
+  return { ok: true, booking: data };
+}
+
+export type ClientRescheduleOutcome =
+  | CreateBookingOutcome
+  | { ok: false; error: ClientChangeBlock };
+
+/** A cliente troca o horário do mesmo serviço. */
+export async function rescheduleBookingByClient(
+  booking: Booking,
+  startAt: Date
+): Promise<ClientRescheduleOutcome> {
+  const blocked = clientChangeBlockedBy(booking);
+  if (blocked) return { ok: false, error: blocked };
+
+  return updateBookingSchedule({
+    studioId: booking.studio_id,
+    bookingId: booking.id,
+    serviceId: booking.service_id,
+    startAt,
+    by: "cliente",
+  });
 }
 
 /**

@@ -1,7 +1,11 @@
 import "server-only";
 import { listPublicServices } from "@/lib/data/services";
 import { listPublicWorkingHours } from "@/lib/data/workingHours";
-import { createBookingServerSide } from "@/lib/data/bookings";
+import {
+  cancelBookingByClient,
+  createBookingServerSide,
+  rescheduleBookingByClient,
+} from "@/lib/data/bookings";
 import { getStudioAdmin } from "@/lib/data/platformMetrics";
 import { getWhatsAppConnection } from "@/lib/data/whatsapp";
 import { recordSentReply } from "@/lib/data/conversations";
@@ -15,11 +19,17 @@ import {
   localDateTimeToUtc,
   utcToLocalDate,
 } from "@/lib/availability";
-import { formatDurationMin, formatPriceCents, formatTimeLocal } from "@/lib/format";
+import {
+  formatDurationMin,
+  formatPriceCents,
+  formatTimeLocal,
+  getBookingManageUrl,
+} from "@/lib/format";
 import { dayParts } from "@/lib/public-booking";
 import { AGENT_TONES } from "@/lib/agent/providers";
 import { runToolLoop, LlmError, type AgentTool, type ChatMessage } from "@/lib/agent/llm";
 import { transcribeAudio } from "@/lib/agent/transcribe";
+import { estimateCostUsd } from "@/lib/agent/cost";
 import {
   countRepliesToday,
   getAgentConfig,
@@ -30,7 +40,7 @@ import {
   resolveTranscriptionConfig,
   type StudioAgent,
 } from "@/lib/agent/data";
-import type { Service, Studio } from "@/lib/types";
+import type { Booking, Service, Studio } from "@/lib/types";
 
 /**
  * O agente de IA do WhatsApp do estúdio.
@@ -135,7 +145,11 @@ ${
     : `- Você NÃO marca horários. Quando a cliente quiser marcar, mande o link de agendamento acima.`
 }
 - Se a cliente perguntar dos horários dela, use meus_agendamentos.
-- Cancelar ou remarcar: diga que vai passar para a equipe e use chamar_humano.
+${
+  agent.can_book
+    ? `- Para cancelar ou remarcar: use meus_agendamentos para achar o horário (agendamento_id), confirme com a cliente QUAL horário e o que ela quer, e só então use cancelar_horario ou remarcar_horario (antes de remarcar, consulte ver_horarios). Se ela preferir fazer sozinha, mande o link "remarcar ou cancelar" que meus_agendamentos devolve.`
+    : `- Para cancelar ou remarcar: mande o link "remarcar ou cancelar" que meus_agendamentos devolve — a cliente faz sozinha. Se ela não conseguir, use chamar_humano.`
+}
 - Se a cliente pedir para falar com uma pessoa, reclamar, ou o assunto fugir do que você pode resolver, use chamar_humano.
 - Mensagens entre colchetes, como [áudio] ou [foto], descrevem o que a cliente mandou.
 ${agent.instructions?.trim() ? `\n# Instruções do estúdio\n${agent.instructions.trim()}` : ""}`;
@@ -186,7 +200,7 @@ function buildTools(ctx: ToolContext): AgentTool[] {
       if (from < today) from = today;
 
       const window = await loadAvailabilityWindow(ctx.studio.id, from, LOOKAHEAD_DAYS);
-      const days = slotsByDay(window, service.duration_min, from, LOOKAHEAD_DAYS);
+      const days = slotsByDay(window, service, from, LOOKAHEAD_DAYS);
       const lines = days
         .filter((d) => d.slots.length > 0)
         .map((d) => {
@@ -227,7 +241,7 @@ function buildTools(ctx: ToolContext): AgentTool[] {
       const startAt = localDateTimeToUtc(args.data, `${args.hora}:00`);
       if (ctx.dryRun) {
         const window = await loadAvailabilityWindow(ctx.studio.id, args.data, 1);
-        const free = slotsByDay(window, service.duration_min, args.data, 1)[0]?.slots ?? [];
+        const free = slotsByDay(window, service, args.data, 1)[0]?.slots ?? [];
         const ok = free.some((s) => new Date(s.start).getTime() === startAt.getTime());
         return ok
           ? `SIMULAÇÃO: o horário está livre e seria marcado (${service.name}, ${formatDayLabel(args.data)} às ${args.hora}, para ${name}). Nada foi gravado.`
@@ -250,38 +264,120 @@ function buildTools(ctx: ToolContext): AgentTool[] {
     },
   };
 
+  /**
+   * Os próximos horários da cliente DESTA conversa. O telefone vem da
+   * conversa, nunca do modelo: é o que impede o agente de listar — e depois
+   * cancelar — o horário de outra pessoa só porque alguém pediu.
+   */
+  async function upcomingOfThisClient(): Promise<Booking[]> {
+    if (!ctx.clientPhone) return [];
+    const supabase = createServiceRoleSupabaseClient();
+    const { data, error } = await supabase
+      .from("bookings")
+      .select("*")
+      .eq("studio_id", ctx.studio.id)
+      .in("client_phone", phoneVariants(ctx.clientPhone))
+      .gte("start_at", new Date().toISOString())
+      .neq("status", "cancelado")
+      .order("start_at")
+      .limit(5);
+    if (error) throw error;
+    return data ?? [];
+  }
+
+  /** O agendamento pedido, se for mesmo um dos próximos desta cliente. */
+  async function findOwnBooking(id: unknown): Promise<Booking | null> {
+    if (typeof id !== "string") return null;
+    return (await upcomingOfThisClient()).find((b) => b.id === id) ?? null;
+  }
+
+  const describeBooking = (b: Booking) => {
+    const start = new Date(b.start_at);
+    const service = ctx.services.find((s) => s.id === b.service_id);
+    return `${service?.name ?? "Serviço"}, ${formatDayLabel(utcToLocalDate(start))} às ${formatTimeLocal(start)}`;
+  };
+
   const meusAgendamentos: AgentTool = {
     name: "meus_agendamentos",
-    description: "Lista os próximos horários marcados da cliente desta conversa.",
+    description:
+      "Lista os próximos horários marcados da cliente desta conversa, com o agendamento_id de cada um e o link para ela remarcar ou cancelar sozinha.",
     parameters: { type: "object", properties: {}, required: [] },
     async run() {
       if (!ctx.clientPhone) return "Não tenho o telefone desta conversa.";
-      const supabase = createServiceRoleSupabaseClient();
-      const { data, error } = await supabase
-        .from("bookings")
-        .select("start_at, service_id, status")
-        .eq("studio_id", ctx.studio.id)
-        .in("client_phone", phoneVariants(ctx.clientPhone))
-        .gte("start_at", new Date().toISOString())
-        .neq("status", "cancelado")
-        .order("start_at")
-        .limit(5);
-      if (error) throw error;
-      if (!data || data.length === 0) return "A cliente não tem horário marcado daqui para frente.";
-      return data
-        .map((b) => {
-          const start = new Date(b.start_at);
-          const service = ctx.services.find((s) => s.id === b.service_id);
-          return `- ${service?.name ?? "Serviço"}: ${formatDayLabel(utcToLocalDate(start))} às ${formatTimeLocal(start)}`;
-        })
+      const bookings = await upcomingOfThisClient();
+      if (bookings.length === 0) return "A cliente não tem horário marcado daqui para frente.";
+      return bookings
+        .map(
+          (b) =>
+            `- ${describeBooking(b)} (agendamento_id: ${b.id}; link remarcar ou cancelar: ${getBookingManageUrl(ctx.studio.slug, b.manage_token)})`
+        )
         .join("\n");
+    },
+  };
+
+  const cancelarHorario: AgentTool = {
+    name: "cancelar_horario",
+    description:
+      "Cancela um horário da cliente desta conversa. Só use depois que ela confirmar qual horário quer cancelar.",
+    parameters: {
+      type: "object",
+      properties: {
+        agendamento_id: { type: "string", description: "O agendamento_id, de meus_agendamentos." },
+      },
+      required: ["agendamento_id"],
+    },
+    async run(args) {
+      const booking = await findOwnBooking(args.agendamento_id);
+      if (!booking) return "Erro: esse horário não é desta cliente. Consulte meus_agendamentos.";
+      if (ctx.dryRun) return `SIMULAÇÃO: cancelaria ${describeBooking(booking)}. Nada foi alterado.`;
+
+      const result = await cancelBookingByClient(booking);
+      if (!result.ok) {
+        return "Esse horário não pode mais ser cancelado por aqui (já começou ou já está em atendimento). Use chamar_humano.";
+      }
+      return `Cancelado: ${describeBooking(booking)}.`;
+    },
+  };
+
+  const remarcarHorario: AgentTool = {
+    name: "remarcar_horario",
+    description:
+      "Troca um horário da cliente desta conversa por outro, do mesmo serviço. Só use depois de ver_horarios e de ela confirmar o novo dia e hora.",
+    parameters: {
+      type: "object",
+      properties: {
+        agendamento_id: { type: "string", description: "O agendamento_id, de meus_agendamentos." },
+        data: { type: "string", description: "Novo dia, no formato AAAA-MM-DD." },
+        hora: { type: "string", description: "Novo horário, HH:MM, um dos livres em ver_horarios." },
+      },
+      required: ["agendamento_id", "data", "hora"],
+    },
+    async run(args) {
+      if (typeof args.data !== "string" || !DATE_RE.test(args.data)) return "Erro: data inválida (use AAAA-MM-DD).";
+      if (typeof args.hora !== "string" || !TIME_RE.test(args.hora)) return "Erro: hora inválida (use HH:MM).";
+      const booking = await findOwnBooking(args.agendamento_id);
+      if (!booking) return "Erro: esse horário não é desta cliente. Consulte meus_agendamentos.";
+
+      const startAt = localDateTimeToUtc(args.data, `${args.hora}:00`);
+      const label = `${formatDayLabel(args.data)} às ${args.hora}`;
+      if (ctx.dryRun) {
+        return `SIMULAÇÃO: remarcaria ${describeBooking(booking)} para ${label}. Nada foi alterado.`;
+      }
+
+      const result = await rescheduleBookingByClient(booking, startAt);
+      if (!result.ok) {
+        return result.error === "conflict"
+          ? "Esse horário não está livre. Consulte ver_horarios de novo e ofereça outro."
+          : "Esse horário não pode mais ser remarcado por aqui. Use chamar_humano.";
+      }
+      return `Remarcado: ${describeBooking(booking)} passou para ${label}.`;
     },
   };
 
   const chamarHumano: AgentTool = {
     name: "chamar_humano",
     description:
-      "Passa a conversa para a equipe do estúdio e para de responder nela por um tempo. Use quando não souber responder, para cancelar/remarcar, reclamação ou quando a cliente pedir uma pessoa.",
+      "Passa a conversa para a equipe do estúdio e para de responder nela por um tempo. Use quando não souber responder, reclamação ou quando a cliente pedir uma pessoa.",
     parameters: {
       type: "object",
       properties: { motivo: { type: "string", description: "Em poucas palavras, por que precisa de um humano." } },
@@ -296,7 +392,7 @@ function buildTools(ctx: ToolContext): AgentTool[] {
   };
 
   return ctx.agent.can_book
-    ? [verHorarios, marcarHorario, meusAgendamentos, chamarHumano]
+    ? [verHorarios, marcarHorario, meusAgendamentos, cancelarHorario, remarcarHorario, chamarHumano]
     : [verHorarios, meusAgendamentos, chamarHumano];
 }
 
@@ -309,6 +405,10 @@ export interface ReplyOutcome {
   outputTokens: number;
   handoff: { reason: string } | null;
   refused: boolean;
+  /** 0030 — o modelo que respondeu e o custo (do provedor ou estimado). */
+  model: string;
+  costUsd: number | null;
+  costEstimated: boolean;
 }
 
 export async function generateReply(input: {
@@ -346,7 +446,15 @@ export async function generateReply(input: {
   });
 
   const result = await runToolLoop(llm, system, input.history, buildTools(toolCtx));
-  return { ...result, handoff: toolCtx.handoff };
+  // O provedor informa o custo (OpenRouter); senão, sai do preço do modelo.
+  const estimated = result.costUsd == null ? estimateCostUsd(result.inputTokens, result.outputTokens, llm.pricing) : null;
+  return {
+    ...result,
+    handoff: toolCtx.handoff,
+    model: llm.model,
+    costUsd: result.costUsd ?? estimated,
+    costEstimated: result.costUsd == null && estimated != null,
+  };
 }
 
 // --- Caminho do webhook ------------------------------------------------------
@@ -538,6 +646,9 @@ export async function handleInboundForAgent(
         inputTokens: reply.inputTokens,
         outputTokens: reply.outputTokens,
         durationMs: Date.now() - started,
+        model: reply.model,
+        costUsd: reply.costUsd,
+        costEstimated: reply.costEstimated,
       });
       return;
     }
@@ -569,6 +680,9 @@ export async function handleInboundForAgent(
       inputTokens: reply.inputTokens,
       outputTokens: reply.outputTokens,
       durationMs: Date.now() - started,
+      model: reply.model,
+      costUsd: reply.costUsd,
+      costEstimated: reply.costEstimated,
     });
   } catch (cause) {
     console.error("[agent]", cause);
@@ -642,6 +756,9 @@ export async function simulateAgent(
     inputTokens: reply.inputTokens,
     outputTokens: reply.outputTokens,
     durationMs,
+    model: reply.model,
+    costUsd: reply.costUsd,
+    costEstimated: reply.costEstimated,
   });
   return { ...reply, durationMs };
 }

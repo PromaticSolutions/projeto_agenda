@@ -321,3 +321,39 @@ describe("rankBookings", () => {
     expect(ranked.map((r) => r.key)).toEqual(["coloracao"]);
   });
 });
+
+describe("faltou e preço gravado (0029)", () => {
+  it("falta sai do faturamento e dos realizados, e entra em noShowCount", () => {
+    const totals = summarizePeriod(
+      [booking({ status: "finalizado" }), booking({ status: "faltou" })],
+      prices,
+      now
+    );
+    expect(totals.realizedCount).toBe(1);
+    expect(totals.realizedCents).toBe(8000);
+    expect(totals.noShowCount).toBe(1);
+    expect(totals.noShowRate).toBe(0.5);
+    expect(totals.canceledCount).toBe(0);
+  });
+
+  it("vale o preço gravado no agendamento, não o da tabela atual", () => {
+    const totals = summarizePeriod([booking({ price_cents: 6000 })], prices, now);
+    expect(totals.realizedCents).toBe(6000);
+  });
+
+  it("serviço que saiu da tabela continua contando pelo preço gravado", () => {
+    const totals = summarizePeriod(
+      [booking({ service_id: "sumido", price_cents: 4500 })],
+      prices,
+      now
+    );
+    expect(totals.realizedCents).toBe(4500);
+    expect(totals.unpricedCount).toBe(0);
+  });
+
+  it("ranking e série por dia também usam o preço gravado e ignoram falta", () => {
+    const rows = [booking({ price_cents: 1000 }), booking({ status: "faltou", price_cents: 9999 })];
+    expect(rankBookings(rows, prices, now, (b) => ({ key: b.service_id, label: "x" }))[0].cents).toBe(1000);
+    expect(revenueByWeekday(rows, prices, now).reduce((t, p) => t + p.cents, 0)).toBe(1000);
+  });
+});

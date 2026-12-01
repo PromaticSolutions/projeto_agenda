@@ -4,7 +4,6 @@ import { useRef, useState, useTransition, type FormEvent } from "react";
 import { Loader2, RotateCcw, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { simulateAgentAction } from "@/app/superadmin/agente/actions";
 import { cn } from "@/lib/utils";
 
 interface Bubble {
@@ -13,13 +12,33 @@ interface Bubble {
   meta?: string;
 }
 
+export type SimulateFn = (
+  history: { role: "user" | "assistant"; content: string }[]
+) => Promise<
+  | { ok: true; reply: string; toolsUsed: string[]; handoff: string | null; seconds: number }
+  | { ok: false; error: string }
+>;
+
 /**
  * Conversa de teste com o agente, sem WhatsApp no meio.
  *
  * Usa a configuração SALVA e os dados reais do estúdio (serviços, horários
  * livres). "Marcar" só confere se o horário está livre — nada é gravado.
+ *
+ * Serve ao superadmin e à tela do salão: quem chama passa a ação (já presa ao
+ * estúdio certo) e, se quiser, como mostrar o nome das ferramentas.
  */
-export function AgentSimulator({ studioId }: { studioId: string }) {
+export function AgentSimulator({
+  simulate,
+  title = "Testar o agente",
+  description = "Escreva como se fosse uma cliente. Usa a configuração salva e os horários reais; nada sai pelo WhatsApp e nenhum horário é marcado.",
+  formatTool = (name: string) => name,
+}: {
+  simulate: SimulateFn;
+  title?: string;
+  description?: string;
+  formatTool?: (name: string) => string;
+}) {
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -35,17 +54,14 @@ export function AgentSimulator({ studioId }: { studioId: string }) {
     setText("");
     setError(null);
     startTransition(async () => {
-      const result = await simulateAgentAction(
-        studioId,
-        next.map(({ role, content: c }) => ({ role, content: c }))
-      );
+      const result = await simulate(next.map(({ role, content: c }) => ({ role, content: c })));
       if (!result.ok) {
         setError(result.error);
         return;
       }
       const meta = [
         `${result.seconds}s`,
-        result.toolsUsed.length > 0 ? `usou: ${result.toolsUsed.join(", ")}` : null,
+        result.toolsUsed.length > 0 ? `usou: ${result.toolsUsed.map(formatTool).join(", ")}` : null,
         result.handoff ? `passou para a equipe: ${result.handoff}` : null,
       ]
         .filter(Boolean)
@@ -59,11 +75,8 @@ export function AgentSimulator({ studioId }: { studioId: string }) {
     <section className="panel flex flex-col gap-4 p-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 className="font-medium text-foreground">Testar o agente</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Escreva como se fosse uma cliente. Usa a configuração salva e os horários reais; nada
-            sai pelo WhatsApp e nenhum horário é marcado.
-          </p>
+          <h2 className="font-medium text-foreground">{title}</h2>
+          <p className="mt-1 text-sm text-muted-foreground">{description}</p>
         </div>
         {bubbles.length > 0 && (
           <Button type="button" variant="ghost" size="sm" onClick={() => setBubbles([])} disabled={pending}>

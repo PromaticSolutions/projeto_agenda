@@ -43,7 +43,7 @@ export type Subscription = Database["public"]["Tables"]["subscriptions"]["Row"];
 export type Invoice = Database["public"]["Tables"]["invoices"]["Row"];
 export type Payment = Database["public"]["Tables"]["payments"]["Row"];
 export type BillingEvent = Database["public"]["Tables"]["billing_events"]["Row"];
-export type { BookingStatus, WhatsAppConnectionStatus } from "@/lib/supabase/types";
+export type { BookingStatus, BookingClientAction, WhatsAppConnectionStatus } from "@/lib/supabase/types";
 export type { MessageOutboxKind, MessageOutboxStatus } from "@/lib/supabase/types";
 export type { WhatsAppMessageDirection, WhatsAppMessageType } from "@/lib/supabase/types";
 export type { LeadInterest } from "@/lib/supabase/types";

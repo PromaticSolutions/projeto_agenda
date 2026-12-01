@@ -36,12 +36,12 @@ import { buildWhatsAppUrl } from "@/lib/whatsapp/link";
 import { clientNameSchema, clientPhoneSchema } from "@/lib/validation";
 import type { Service, Studio } from "@/lib/types";
 
-interface Slot {
+export interface Slot {
   start: string;
   end: string;
 }
 
-interface DayAvailability {
+export interface DayAvailability {
   date: string;
   slots: Slot[];
 }
@@ -51,6 +51,8 @@ interface ConfirmedBooking {
   start: string;
   end: string;
   whatsappUrl: string;
+  /** Link para a própria cliente cancelar ou remarcar — ver /[slug]/horario/[token]. */
+  manageUrl: string | null;
 }
 
 type Step = "service" | "datetime" | "details" | "success";
@@ -70,13 +72,13 @@ const SEARCH_FROM = 7;
 const PERIODS: DayPeriod[] = ["manha", "tarde", "noite"];
 
 /** Classe do botão principal: a cor do estúdio, com o texto que contrasta nela. */
-const BRAND_BUTTON =
+export const BRAND_BUTTON =
   "inline-flex items-center justify-center gap-2 rounded-lg bg-[var(--brand)] px-5 py-3 text-sm font-semibold text-[var(--brand-fg)] transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50";
 
-const OUTLINE_BUTTON =
+export const OUTLINE_BUTTON =
   "inline-flex items-center justify-center gap-2 rounded-lg border border-border px-4 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted";
 
-function todayLocal(): string {
+export function todayLocal(): string {
   return utcToLocalDate(new Date());
 }
 
@@ -259,6 +261,7 @@ export function BookingFlow({
           clientName: nameResult.data,
           startAt: new Date(data.booking.startAt),
         }),
+        manageUrl: data.manageUrl ?? null,
       });
       setStep("success");
     } catch {
@@ -658,7 +661,7 @@ function ServiceRecap({
   );
 }
 
-function DateStrip({
+export function DateStrip({
   days,
   loading,
   selected,
@@ -737,7 +740,7 @@ function DateStrip({
   );
 }
 
-function SlotGroups({
+export function SlotGroups({
   slots,
   selected,
   onSelect,
@@ -782,7 +785,7 @@ function SlotGroups({
   );
 }
 
-function SlotsSkeleton() {
+export function SlotsSkeleton() {
   return (
     <div className="flex flex-col gap-2">
       <Skeleton className="h-4 w-40" />
@@ -889,7 +892,9 @@ function SuccessView({
   const start = new Date(booking.start);
   const event = {
     title: `${service.name} — ${studio.name}`,
-    details: `Agendado pelo link de ${studio.name}. Para remarcar, fale com o estúdio no WhatsApp.`,
+    details: booking.manageUrl
+      ? `Agendado pelo link de ${studio.name}. Para remarcar ou cancelar: ${booking.manageUrl}`
+      : `Agendado pelo link de ${studio.name}. Para remarcar, fale com o estúdio no WhatsApp.`,
     start,
     end: new Date(booking.end),
   };
@@ -954,6 +959,19 @@ function SuccessView({
           </button>
         </div>
       </div>
+
+      {booking.manageUrl && (
+        <p className="rounded-xl border border-border px-4 py-3 text-sm text-muted-foreground">
+          Imprevisto?{" "}
+          <a
+            href={booking.manageUrl}
+            className="font-medium text-foreground underline underline-offset-4"
+          >
+            Remarque ou cancele por este link
+          </a>
+          . Vale até a hora do atendimento.
+        </p>
+      )}
 
       <button
         type="button"

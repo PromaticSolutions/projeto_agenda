@@ -3,6 +3,7 @@ import { getMyStudio } from "@/lib/data/studios";
 import { listMyClientsWithStats } from "@/lib/data/clients";
 import { ClientFormDialog } from "@/components/app/client-form-dialog";
 import { ClientRowActions } from "@/components/app/client-row-actions";
+import { DEFAULT_LAPSED_DAYS, isLapsed } from "@/lib/client-stats";
 import { formatDateLocal, formatPhoneDisplay } from "@/lib/format";
 
 export const metadata = { title: "Clientes — Timely" };
@@ -11,7 +12,9 @@ export default async function ClientsPage() {
   const studio = await getMyStudio();
   if (!studio) return null;
 
-  const clients = await listMyClientsWithStats(studio.id);
+  const now = new Date();
+  const clients = await listMyClientsWithStats(studio.id, now);
+  const lapsedCount = clients.filter((c) => isLapsed(c, DEFAULT_LAPSED_DAYS, now)).length;
   // Quem veio há menos tempo primeiro; quem nunca veio vai para o fim, em
   // ordem alfabética — é o cadastro novo, ainda sem histórico.
   const sorted = [...clients].sort((a, b) => {
@@ -30,7 +33,20 @@ export default async function ClientsPage() {
             Cadastre quando quiser — quem agenda entra aqui automaticamente.
           </p>
         </div>
-        <ClientFormDialog />
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/app/clients/sumidas"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border px-3 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            Sumidas
+            {lapsedCount > 0 && (
+              <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">
+                {lapsedCount}
+              </span>
+            )}
+          </Link>
+          <ClientFormDialog />
+        </div>
       </header>
 
       {sorted.length === 0 ? (

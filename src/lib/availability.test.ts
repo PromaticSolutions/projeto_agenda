@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getAvailableSlots, localDateTimeToUtc, weekdayOfDate } from "@/lib/availability";
+import {
+  bookingBusyIntervals,
+  getAvailableSlots,
+  localDateTimeToUtc,
+  weekdayOfDate,
+} from "@/lib/availability";
 
 const wednesdayHours = [{ weekday: 3, start_time: "09:00", end_time: "12:00" }];
 
@@ -112,5 +117,134 @@ describe("getAvailableSlots", () => {
       now: new Date("2026-01-01T00:00:00Z"),
     });
     expect(slots).toHaveLength(5); // 09:00,09:30,10:00,10:30,11:00 (todos cabem em até 12:00)
+  });
+});
+
+describe("tempo de preparo", () => {
+  const at = (time: string) => localDateTimeToUtc("2026-07-22", time);
+  const longAgo = new Date("2026-01-01T00:00:00Z");
+  const times = (slots: { start: Date }[]) =>
+    slots.map((s) => s.start.toISOString().slice(11, 16));
+
+  it("a grade anda de duração + preparo", () => {
+    const slots = getAvailableSlots({
+      date: "2026-07-22",
+      durationMin: 45,
+      bufferMin: 15,
+      workingHours: wednesdayHours,
+      blocks: [],
+      bookings: [],
+      now: longAgo,
+    });
+    // 09:00, 10:00, 11:00 locais = 12:00, 13:00, 14:00 UTC
+    expect(times(slots)).toEqual(["12:00", "13:00", "14:00"]);
+  });
+
+  it("o último horário do turno não precisa do preparo dentro do expediente", () => {
+    const slots = getAvailableSlots({
+      date: "2026-07-22",
+      durationMin: 60,
+      bufferMin: 30,
+      slotStepMin: 60,
+      workingHours: wednesdayHours,
+      blocks: [],
+      bookings: [],
+      now: longAgo,
+    });
+    expect(slots.at(-1)!.end).toEqual(at("12:00"));
+  });
+
+  it("não oferece horário dentro do preparo de um agendamento existente", () => {
+    const bookings = bookingBusyIntervals([
+      {
+        id: "a",
+        start_at: at("09:00").toISOString(),
+        end_at: at("10:00").toISOString(),
+        status: "agendado",
+        buffer_min: 15,
+      },
+    ]);
+    const slots = getAvailableSlots({
+      date: "2026-07-22",
+      durationMin: 30,
+      slotStepMin: 15,
+      workingHours: wednesdayHours,
+      blocks: [],
+      bookings,
+      now: longAgo,
+    });
+    expect(slots[0].start).toEqual(at("10:15"));
+  });
+
+  it("o candidato precisa do próprio preparo antes do próximo agendamento", () => {
+    const bookings = bookingBusyIntervals([
+      {
+        id: "a",
+        start_at: at("10:00").toISOString(),
+        end_at: at("11:00").toISOString(),
+        status: "agendado",
+        buffer_min: 0,
+      },
+    ]);
+    const slots = getAvailableSlots({
+      date: "2026-07-22",
+      durationMin: 45,
+      bufferMin: 15,
+      slotStepMin: 15,
+      workingHours: wednesdayHours,
+      blocks: [],
+      bookings,
+      now: longAgo,
+    });
+    // 09:00 + 45 + 15 = 10:00, encosta; 09:15 já invadiria.
+    expect(slots.map((s) => s.start.getTime())).toContain(at("09:00").getTime());
+    expect(slots.map((s) => s.start.getTime())).not.toContain(at("09:15").getTime());
+  });
+
+  it("o preparo não colide com bloqueio (almoço logo depois é a hora de arrumar)", () => {
+    const slots = getAvailableSlots({
+      date: "2026-07-22",
+      durationMin: 60,
+      bufferMin: 30,
+      slotStepMin: 60,
+      workingHours: wednesdayHours,
+      blocks: [{ start: at("10:00"), end: at("11:00") }],
+      bookings: [],
+      now: longAgo,
+    });
+    expect(slots.map((s) => s.start.getTime())).toContain(at("09:00").getTime());
+  });
+});
+
+describe("bookingBusyIntervals", () => {
+  const row = (overrides: Partial<Parameters<typeof bookingBusyIntervals>[0][number]>) => ({
+    id: "a",
+    start_at: "2026-07-22T12:00:00.000Z",
+    end_at: "2026-07-22T13:00:00.000Z",
+    status: "agendado" as const,
+    buffer_min: 10,
+    ...overrides,
+  });
+
+  it("estica o fim pelo preparo", () => {
+    expect(bookingBusyIntervals([row({})])[0].end.toISOString()).toBe("2026-07-22T13:10:00.000Z");
+  });
+
+  it("ignora cancelado, mas não falta: o horário que passou continua ocupado", () => {
+    const busy = bookingBusyIntervals([
+      row({ id: "c", status: "cancelado" }),
+      row({ id: "f", status: "faltou" }),
+    ]);
+    expect(busy).toHaveLength(1);
+  });
+
+  it("tira da conta o agendamento que está sendo remarcado", () => {
+    expect(bookingBusyIntervals([row({ id: "eu" }), row({ id: "outra" })], "eu")).toHaveLength(1);
+  });
+
+  it("linha sem preparo gravado vale como zero", () => {
+    expect(bookingBusyIntervals([row({ buffer_min: null })])[0].end.toISOString()).toBe(
+      "2026-07-22T13:00:00.000Z"
+    );
   });
 });

@@ -1,7 +1,9 @@
 import "server-only";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service";
 import { isSupabaseServiceConfigured } from "@/lib/supabase/env";
-import { isMissingTableError } from "@/lib/supabase/errors";
+import { isMissingColumnError, isMissingTableError } from "@/lib/supabase/errors";
+import { fetchAllPages } from "@/lib/supabase/paginate";
+import type { UsageRun } from "@/lib/agent/cost";
 import { decryptSecret } from "@/lib/agent/secrets";
 import { getIntegration, integrationApiKey } from "@/lib/agent/integrations";
 import { canTranscribe } from "@/lib/agent/providers";
@@ -19,6 +21,41 @@ import type { AgentRunStatus, Database } from "@/lib/supabase/types";
 export type StudioAgent = Database["public"]["Tables"]["studio_agents"]["Row"];
 export type StudioAgentPatch = Database["public"]["Tables"]["studio_agents"]["Update"];
 export type AgentRun = Database["public"]["Tables"]["agent_runs"]["Row"];
+export type PlatformAiSettings = Database["public"]["Tables"]["platform_ai_settings"]["Row"];
+
+// --- IA padrão do sistema (0030) ----------------------------------------------
+
+/** Nulo = a 0030 ainda não rodou. */
+export async function getPlatformAiSettings(): Promise<PlatformAiSettings | null> {
+  if (!isSupabaseServiceConfigured) return null;
+  const supabase = createServiceRoleSupabaseClient();
+  const { data, error } = await supabase.from("platform_ai_settings").select("*").eq("id", true).maybeSingle();
+  if (error) {
+    if (isMissingTableError(error)) return null;
+    throw error;
+  }
+  // A migração já insere a linha; o padrão cobre um banco em que ela sumiu.
+  return data ?? { id: true, integration_id: null, model: null, usd_brl: 5.5, updated_at: new Date().toISOString() };
+}
+
+export async function savePlatformAiSettings(
+  patch: Database["public"]["Tables"]["platform_ai_settings"]["Update"]
+): Promise<void> {
+  const supabase = createServiceRoleSupabaseClient();
+  const { error } = await supabase
+    .from("platform_ai_settings")
+    .upsert({ ...patch, id: true, updated_at: new Date().toISOString() }, { onConflict: "id" });
+  if (error) throw error;
+}
+
+/**
+ * De onde vem a IA do estúdio. "personalizado" = o superadmin escolheu uma
+ * integração para ele (ou ainda usa a chave própria da 0026); "padrao" = segue
+ * a IA do sistema, e trocar o padrão troca a dele junto.
+ */
+export function agentAiSource(agent: Pick<StudioAgent, "integration_id" | "api_key_encrypted"> | null): "padrao" | "personalizado" {
+  return agent?.integration_id || agent?.api_key_encrypted ? "personalizado" : "padrao";
+}
 
 export async function getAgentConfig(studioId: string): Promise<StudioAgent | null> {
   if (!isSupabaseServiceConfigured) return null;
@@ -75,24 +112,38 @@ export async function saveAgentConfig(studioId: string, patch: StudioAgentPatch)
  * estúdio gravada pela 0026.
  */
 export async function resolveLlmConfig(agent: StudioAgent): Promise<LlmConfig | null> {
-  if (!agent.model) return null;
   if (agent.integration_id) {
+    if (!agent.model) return null;
     const integration = await getIntegration(agent.integration_id);
     if (!integration) return null;
+    return integrationConfig(integration, agent.model);
+  }
+  if (agent.api_key_encrypted) {
+    if (!agent.model) return null;
+    if (agent.provider === "custom" && !agent.base_url) return null;
     return {
-      provider: integration.provider,
-      baseUrl: integration.provider === "custom" ? integration.base_url : null,
+      provider: agent.provider,
+      baseUrl: agent.provider === "custom" ? agent.base_url : null,
       model: agent.model,
-      apiKey: integrationApiKey(integration),
+      apiKey: decryptSecret(agent.api_key_encrypted),
     };
   }
-  if (!agent.api_key_encrypted) return null;
-  if (agent.provider === "custom" && !agent.base_url) return null;
+  // 0030: sem IA própria, vale a padrão do sistema.
+  const settings = await getPlatformAiSettings();
+  if (!settings?.integration_id || !settings.model) return null;
+  const integration = await getIntegration(settings.integration_id);
+  if (!integration) return null;
+  return integrationConfig(integration, settings.model);
+}
+
+function integrationConfig(integration: Awaited<ReturnType<typeof getIntegration>> & object, model: string): LlmConfig {
+  const known = integration.models.find((m) => m.id === model);
   return {
-    provider: agent.provider,
-    baseUrl: agent.provider === "custom" ? agent.base_url : null,
-    model: agent.model,
-    apiKey: decryptSecret(agent.api_key_encrypted),
+    provider: integration.provider,
+    baseUrl: integration.provider === "custom" ? integration.base_url : null,
+    model,
+    apiKey: integrationApiKey(integration),
+    pricing: known ? { promptUsd: known.promptUsd, completionUsd: known.completionUsd } : null,
   };
 }
 
@@ -191,13 +242,17 @@ export interface RunRecord {
   inputTokens?: number | null;
   outputTokens?: number | null;
   durationMs?: number | null;
+  /** 0030 — o modelo que respondeu e quanto custou. */
+  model?: string | null;
+  costUsd?: number | null;
+  costEstimated?: boolean;
 }
 
 /** Nunca derruba quem chamou: o registro é para a tela, não para o fluxo. */
 export async function logRun(run: RunRecord): Promise<void> {
   try {
     const supabase = createServiceRoleSupabaseClient();
-    const { error } = await supabase.from("agent_runs").insert({
+    const base = {
       studio_id: run.studioId,
       chat_id: run.chatId,
       status: run.status,
@@ -207,8 +262,21 @@ export async function logRun(run: RunRecord): Promise<void> {
       input_tokens: run.inputTokens ?? null,
       output_tokens: run.outputTokens ?? null,
       duration_ms: run.durationMs ?? null,
+    };
+    const { error } = await supabase.from("agent_runs").insert({
+      ...base,
+      model: run.model ?? null,
+      cost_usd: run.costUsd ?? null,
+      cost_estimated: run.costEstimated ?? false,
     });
-    if (error) throw error;
+    // Antes da 0030 as colunas de custo não existem: perder o custo é
+    // aceitável, perder o registro inteiro não.
+    if (error && isMissingColumnError(error)) {
+      const retry = await supabase.from("agent_runs").insert(base);
+      if (retry.error) throw retry.error;
+    } else if (error) {
+      throw error;
+    }
   } catch (cause) {
     console.error("[agent] registro", cause);
   }
@@ -274,4 +342,38 @@ export async function summarizeAgentsToday(): Promise<Map<string, AgentDaySummar
     result.set(row.studio_id, entry);
   }
   return result;
+}
+
+// --- Uso por período (0030) ---------------------------------------------------
+
+/**
+ * Todas as ações do agente entre duas datas, de todos os estúdios (ou de um),
+ * só com o que o relatório de custo precisa. Paginado: um mês de agente ligado
+ * em vários salões passa fácil das mil linhas do PostgREST.
+ */
+export async function listUsageRuns(fromIso: string, toIso: string, studioId?: string): Promise<UsageRun[]> {
+  if (!isSupabaseServiceConfigured) return [];
+  const supabase = createServiceRoleSupabaseClient();
+  const query = (columns: string) => (from: number, to: number) => {
+    let q = supabase
+      .from("agent_runs")
+      .select(columns)
+      .gte("created_at", fromIso)
+      .lt("created_at", toIso)
+      .order("id")
+      .range(from, to);
+    if (studioId) q = q.eq("studio_id", studioId);
+    return q as unknown as PromiseLike<{ data: UsageRun[] | null; error: unknown }>;
+  };
+  try {
+    return await fetchAllPages<UsageRun>(
+      query("studio_id, status, tools_used, input_tokens, output_tokens, cost_usd, cost_estimated")
+    );
+  } catch (error) {
+    if (isMissingTableError(error)) return [];
+    if (!isMissingColumnError(error)) throw error;
+    // Antes da 0030: o uso aparece, sem custo.
+    const rows = await fetchAllPages<UsageRun>(query("studio_id, status, tools_used, input_tokens, output_tokens"));
+    return rows.map((r) => ({ ...r, cost_usd: null, cost_estimated: false }));
+  }
 }

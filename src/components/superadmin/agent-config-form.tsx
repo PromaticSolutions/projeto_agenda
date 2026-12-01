@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { AGENT_PROVIDERS, AGENT_TONES, canTranscribe } from "@/lib/agent/providers";
+import { formatUsd, perMillion } from "@/lib/agent/cost";
 import {
   saveAgentConfigAction,
   testAgentConnectionAction,
@@ -60,20 +61,31 @@ function integrationLabel(i: IntegrationOption): string {
   return `${i.name} — ${AGENT_PROVIDERS[i.provider].label} (…${i.last4})`;
 }
 
+/** O preço do modelo para caber numa opção de <select>. */
+function priceHint(m: IntegrationModel): string {
+  if (m.free) return " · grátis";
+  if (m.promptUsd == null || m.completionUsd == null) return "";
+  return ` · ${formatUsd(perMillion(m.promptUsd))} / ${formatUsd(perMillion(m.completionUsd))} por 1M`;
+}
+
 export function AgentConfigForm({
   studioId,
   initial,
   integrations,
+  systemDefault,
 }: {
   studioId: string;
   initial: AgentFormInitial;
   integrations: IntegrationOption[];
+  /** A IA padrão do sistema (0030), para mostrar o que "padrão" significa. Nulo = não definida. */
+  systemDefault: { integrationName: string; model: string } | null;
 }) {
   const firstChatModel = (id: string | null) =>
     integrations.find((i) => i.id === id)?.models.find((m) => m.kind === "chat")?.id ?? "";
 
-  const [integrationId, setIntegrationId] = useState(initial.integrationId ?? integrations[0]?.id ?? "");
-  const [model, setModel] = useState(initial.model ?? firstChatModel(initial.integrationId ?? integrations[0]?.id ?? null));
+  // Vazio = padrão do sistema. Cliente sem IA própria começa nele.
+  const [integrationId, setIntegrationId] = useState(initial.integrationId ?? "");
+  const [model, setModel] = useState(initial.model ?? "");
   const [onlyFree, setOnlyFree] = useState(false);
   const [transcriptionIntegrationId, setTranscriptionIntegrationId] = useState(initial.transcriptionIntegrationId ?? "");
   const [transcriptionModel, setTranscriptionModel] = useState(initial.transcriptionModel ?? "");
@@ -101,7 +113,7 @@ export function AgentConfigForm({
 
   function changeIntegration(id: string) {
     setIntegrationId(id);
-    setModel(firstChatModel(id));
+    setModel(id ? firstChatModel(id) : "");
     setOnlyFree(false);
     setTestResult(null);
   }
@@ -165,10 +177,12 @@ export function AgentConfigForm({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="font-medium text-foreground">Modelo de IA</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Qual integração e qual modelo respondem as clientes.</p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Use o padrão do sistema, ou escolha outra IA só para este cliente.
+            </p>
           </div>
-          <Link href="/superadmin/integracoes" className="text-sm font-medium text-primary hover:underline">
-            Gerenciar integrações
+          <Link href="/superadmin/ia/modelos" className="text-sm font-medium text-primary hover:underline">
+            Ver modelos e preços
           </Link>
         </div>
 
@@ -181,16 +195,28 @@ export function AgentConfigForm({
               onChange={(e) => changeIntegration(e.target.value)}
               className={SELECT_CLASS}
             >
-              {!integration && <option value="">Escolha…</option>}
+              <option value="">
+                Padrão do sistema
+                {systemDefault ? ` — ${systemDefault.model}` : " (ainda não definido)"}
+              </option>
               {integrations.map((i) => (
                 <option key={i.id} value={i.id}>
                   {integrationLabel(i)}
                 </option>
               ))}
             </select>
-            {integration && <p className="text-xs text-muted-foreground">{AGENT_PROVIDERS[integration.provider].note}</p>}
+            {integration ? (
+              <p className="text-xs text-muted-foreground">{AGENT_PROVIDERS[integration.provider].note}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                {systemDefault
+                  ? `Segue a IA padrão (${systemDefault.integrationName}). Trocar o padrão troca a deste cliente junto.`
+                  : "Nenhuma IA padrão definida: este cliente fica sem IA até você definir uma em IA › Modelos."}
+              </p>
+            )}
           </div>
 
+          {integration && (
           <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between gap-3">
               <Label htmlFor="model">Modelo</Label>
@@ -211,19 +237,25 @@ export function AgentConfigForm({
               {visibleModels.map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.name !== m.id ? `${m.name} (${m.id})` : m.id}
-                  {m.free && integration?.provider === "openrouter" ? " · grátis" : ""}
+                  {priceHint(m)}
                 </option>
               ))}
             </select>
             <p className="text-xs text-muted-foreground">
-              {chatModels.length} modelos nesta integração. Faltou algum? Use “Atualizar modelos” em
-              Integrações.
+              {chatModels.length} modelos nesta integração. Preço por 1 milhão de tokens (entrada / saída).
             </p>
           </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="button" variant="outline" size="sm" onClick={test} disabled={testing || !integrationId || !model}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={test}
+            disabled={testing || (integrationId ? !model : !systemDefault)}
+          >
             {testing ? <Loader2 className="size-4 animate-spin" /> : <PlugZap className="size-4" />}
             Testar conexão
           </Button>
@@ -398,7 +430,7 @@ export function AgentConfigForm({
       </section>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="button" onClick={save} disabled={saving || !integrationId || !model}>
+        <Button type="button" onClick={save} disabled={saving || (Boolean(integrationId) && !model)}>
           {saving ? <Loader2 className="size-4 animate-spin" /> : <Save className="size-4" />}
           Salvar configuração
         </Button>

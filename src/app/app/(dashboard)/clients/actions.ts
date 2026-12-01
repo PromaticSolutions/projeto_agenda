@@ -9,6 +9,7 @@ import {
   updateClientNotes,
 } from "@/lib/data/clients";
 import { getMyStudio } from "@/lib/data/studios";
+import { sendManualWhatsAppMessage } from "@/lib/data/whatsappSend";
 import { clientInputSchema, clientNotesSchema } from "@/lib/validation";
 
 export type ClientActionState = { ok: false; error: string } | { ok: true } | null;
@@ -100,4 +101,29 @@ export async function deleteClientAction(clientId: string): Promise<DeleteClient
     console.error(err);
     return { ok: false, error: "Não foi possível excluir a cliente. Tente novamente." };
   }
+}
+
+export type ComeBackResult = { ok: true } | { ok: false; error: string };
+
+/**
+ * "Chamar de volta" da lista de sumidas: manda pelo WhatsApp do estúdio o
+ * texto que a atendente revisou no diálogo.
+ *
+ * O telefone sai do CADASTRO, nunca do formulário — a ação recebe o id da
+ * cliente e mais nada que escolha destinatário. O resto (sessão, teto de
+ * envio, número existe no WhatsApp, histórico) é o mesmo envio manual da tela
+ * de WhatsApp: duas portas, uma implementação.
+ */
+export async function sendComeBackMessageAction(
+  clientId: string,
+  message: string
+): Promise<ComeBackResult> {
+  const studio = await getMyStudio();
+  if (!studio) return { ok: false, error: "Estúdio não encontrado" };
+
+  const client = await getMyClient(studio.id, clientId);
+  if (!client) return { ok: false, error: "Cliente não encontrada" };
+
+  const result = await sendManualWhatsAppMessage({ phone: client.phone, message });
+  return result.ok ? { ok: true } : { ok: false, error: result.error };
 }

@@ -4,13 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import {
   Download,
   FileText,
+  Image as ImageIcon,
   ImageOff,
   Loader2,
   Pause,
   Play,
+  Smartphone,
+  Smile,
+  Video,
   VideoOff,
   Volume2,
 } from "lucide-react";
+import { MEDIA_STORAGE_ENABLED } from "@/lib/conversation-media-flag";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import type { WhatsAppMessageType } from "@/lib/types";
@@ -45,6 +50,9 @@ export function MessageMedia({
   /** Para documento: o nome do arquivo, que chega no corpo da mensagem. */
   fileLabel?: string | null;
 }) {
+  // Mídias desligadas (ver conversation-media-flag.ts): o balão diz o que
+  // chegou e manda ver no celular, sem tentar baixar nada.
+  if (!MEDIA_STORAGE_ENABLED) return <OpenOnPhone type={type} fromMe={fromMe} fileLabel={fileLabel ?? null} />;
   switch (type) {
     case "imagem":
       return <ImageMedia messageId={messageId} fromMe={fromMe} />;
@@ -59,6 +67,47 @@ export function MessageMedia({
     default:
       return null;
   }
+}
+
+const PHONE_ONLY: Partial<Record<WhatsAppMessageType, { icon: typeof ImageOff; label: string }>> = {
+  imagem: { icon: ImageIcon, label: "Foto" },
+  figurinha: { icon: Smile, label: "Figurinha" },
+  audio: { icon: Volume2, label: "Áudio" },
+  video: { icon: Video, label: "Vídeo" },
+  documento: { icon: FileText, label: "Documento" },
+};
+
+function OpenOnPhone({
+  type,
+  fromMe,
+  fileLabel,
+}: {
+  type: WhatsAppMessageType;
+  fromMe: boolean;
+  fileLabel: string | null;
+}) {
+  const kind = PHONE_ONLY[type];
+  if (!kind) return null;
+  const Icon = kind.icon;
+  return (
+    <div
+      className={cn(
+        "flex w-64 max-w-full items-start gap-2.5 rounded-lg px-3 py-2.5 text-xs",
+        fromMe ? "bg-white/12 text-primary-foreground/90" : "bg-muted text-muted-foreground"
+      )}
+    >
+      <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <span className="min-w-0">
+        <span className="block truncate font-medium">
+          {type === "documento" && fileLabel ? fileLabel : kind.label}
+        </span>
+        <span className="flex items-center gap-1">
+          <Smartphone className="size-3 shrink-0" aria-hidden />
+          Abra o celular para visualizar essa mensagem
+        </span>
+      </span>
+    </div>
+  );
 }
 
 function Unavailable({

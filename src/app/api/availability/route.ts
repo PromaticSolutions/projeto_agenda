@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getBookablePublicStudioBySlug } from "@/lib/data/studios";
 import { getPublicService } from "@/lib/data/services";
+import { getBookingByManageToken } from "@/lib/data/bookings";
 import {
   MAX_AVAILABILITY_DAYS,
   loadAvailabilityWindow,
@@ -16,6 +17,9 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
  *   ?date=YYYY-MM-DD&days=N    → também `{ days: [{ date, slots }] }`, de
  *                                `date` até N-1 dias depois — a faixa de datas
  *                                da página pública.
+ *   &token=<manage_token>      → a cliente remarcando: o horário DELA conta
+ *                                como livre. Só vale se o agendamento for do
+ *                                mesmo estúdio; senão é ignorado.
  */
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
@@ -23,6 +27,7 @@ export async function GET(request: NextRequest) {
   const serviceId = searchParams.get("serviceId");
   const date = searchParams.get("date");
   const daysParam = Number(searchParams.get("days") ?? "1");
+  const token = searchParams.get("token");
 
   if (!slug || !serviceId || !date || !DATE_RE.test(date)) {
     return NextResponse.json({ error: "Parâmetros inválidos" }, { status: 400 });
@@ -42,8 +47,14 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Serviço não encontrado" }, { status: 404 });
     }
 
-    const window = await loadAvailabilityWindow(studio.id, date, daysParam);
-    const days = slotsByDay(window, service.duration_min, date, daysParam);
+    const own = token ? await getBookingByManageToken(token) : null;
+    const window = await loadAvailabilityWindow(
+      studio.id,
+      date,
+      daysParam,
+      own?.studio_id === studio.id ? own.id : undefined
+    );
+    const days = slotsByDay(window, service, date, daysParam);
 
     return NextResponse.json({ slots: days[0]?.slots ?? [], days });
   } catch (err) {

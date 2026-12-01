@@ -31,6 +31,11 @@ function makeBooking(overrides: {
     end_at: new Date(start.getTime() + 40 * 60_000).toISOString(),
     status: overrides.status ?? "agendado",
     created_at: start.toISOString(),
+    price_cents: 6000,
+    buffer_min: 0,
+    manage_token: `token-${overrides.date}T${overrides.time}`,
+    client_action: null,
+    client_action_at: null,
   };
 }
 

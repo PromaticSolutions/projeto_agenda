@@ -9,6 +9,7 @@ import { getWhatsAppProvider } from "@/lib/whatsapp/provider";
 import { chatFromJid, type InboundWhatsAppMessage } from "@/lib/whatsapp/inbound";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service";
 import { mockGetConversationMessage, mockMessageMedia } from "@/lib/mock/conversations";
+import { MEDIA_STORAGE_ENABLED } from "@/lib/conversation-media-flag";
 
 /**
  * Fotos, áudios e fotos de perfil da tela de Conversas.
@@ -51,6 +52,8 @@ function isMissingColumn(error: { code?: string } | null): boolean {
 
 /** O arquivo de uma mensagem do estúdio da sessão, ou `null`. */
 export async function getMessageMedia(messageId: string): Promise<MediaFile | null> {
+  // Desligado (ver conversation-media-flag.ts): nem bucket, nem gateway.
+  if (!MEDIA_STORAGE_ENABLED) return null;
   if (!UUID_RE.test(messageId)) return null;
   const studio = await getMyStudio();
   if (!studio) return null;
@@ -140,6 +143,7 @@ export async function saveMessageMedia(
   bytes: Uint8Array,
   mimeType: string
 ): Promise<boolean> {
+  if (!MEDIA_STORAGE_ENABLED) return false;
   if (bytes.byteLength === 0 || bytes.byteLength > MAX_STORED_BYTES) return false;
   const supabase = createServiceRoleSupabaseClient();
   const path = `${studioId}/${messageId}`;
@@ -195,6 +199,7 @@ export async function captureInboundMedia(
   instanceName: string,
   messages: InboundWhatsAppMessage[]
 ): Promise<void> {
+  if (!MEDIA_STORAGE_ENABLED) return;
   const withMedia = messages.filter((m) => m.mediaContent);
   if (withMedia.length === 0) return;
 
@@ -270,6 +275,7 @@ export async function backfillConversationMedia(
     blocked: null,
     nextCursor: null,
   };
+  if (!MEDIA_STORAGE_ENABLED) return empty;
   const studio = await getMyStudio();
   if (!studio || !isSupabaseConfigured) return empty;
 

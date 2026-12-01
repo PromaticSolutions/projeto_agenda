@@ -3,11 +3,22 @@ import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowLeft } from "lucide-react";
 import { getStudioAdmin } from "@/lib/data/platformMetrics";
 import { getWhatsAppConnection } from "@/lib/data/whatsapp";
-import { getAgentConfig, isAgentSchemaReady, listRecentRuns } from "@/lib/agent/data";
+import {
+  agentAiSource,
+  getAgentConfig,
+  getPlatformAiSettings,
+  isAgentSchemaReady,
+  listRecentRuns,
+  listUsageRuns,
+} from "@/lib/agent/data";
+import { formatBrl, formatUsd, summarizeUsage, emptyUsage } from "@/lib/agent/cost";
+import { usagePeriod } from "@/lib/agent/usage-period";
+import { AiModuleTabs } from "@/components/superadmin/ai-module-tabs";
 import { isIntegrationsSchemaReady, listIntegrations } from "@/lib/agent/integrations";
 import { AgentToggle } from "@/components/superadmin/agent-toggle";
 import { AgentConfigForm } from "@/components/superadmin/agent-config-form";
 import { AgentSimulator } from "@/components/superadmin/agent-simulator";
+import { simulateAgentAction } from "@/app/superadmin/agente/actions";
 import { MigrationNotice } from "@/components/superadmin/migration-notice";
 import { formatFullDateLocal, formatTimeLocal } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -17,7 +28,7 @@ interface AgentPageProps {
   params: Promise<{ id: string }>;
 }
 
-export const metadata = { title: "Agente IA — Timely Admin" };
+export const metadata = { title: "IA do salão — Timely Admin" };
 
 const RUN_STATUS: Record<AgentRunStatus, { texto: string; classe: string }> = {
   respondeu: { texto: "Respondeu", classe: "bg-emerald-500/10 text-emerald-700" },
@@ -36,26 +47,37 @@ export default async function SuperAdminAgentDetailPage({ params }: AgentPagePro
 
   const [agentReady, integrationsReady] = await Promise.all([isAgentSchemaReady(), isIntegrationsSchemaReady()]);
   const ready = agentReady && integrationsReady;
-  const [agent, connection, runs, integrations] = await Promise.all([
+  const month = usagePeriod("mes");
+  const [agent, connection, runs, integrations, settings, monthRuns] = await Promise.all([
     ready ? getAgentConfig(id) : null,
     getWhatsAppConnection(id),
-    ready ? listRecentRuns(id, 30) : [],
+    ready ? listRecentRuns(id, 50) : [],
     ready ? listIntegrations() : [],
+    ready ? getPlatformAiSettings().catch(() => null) : null,
+    ready ? listUsageRuns(month.from, month.to, id) : [],
   ]);
   const connected = connection.status === "conectado";
+  const usdBrl = Number(settings?.usd_brl ?? 5.5);
+  const usage = summarizeUsage(monthRuns).byStudio.get(id) ?? emptyUsage();
+  const defaultIntegration = settings?.integration_id
+    ? integrations.find((i) => i.id === settings.integration_id)
+    : undefined;
+  const systemDefault =
+    defaultIntegration && settings?.model ? { integrationName: defaultIntegration.name, model: settings.model } : null;
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
+      <AiModuleTabs active="saloes" />
       <Link
         href="/superadmin/agente"
         className="flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
       >
-        <ArrowLeft className="size-4" /> Todos os clientes
+        <ArrowLeft className="size-4" /> Todos os salões
       </Link>
 
       <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold text-foreground">Agente IA · {studio.name}</h1>
+          <h1 className="text-xl font-semibold text-foreground">IA · {studio.name}</h1>
           <p className="text-sm text-muted-foreground">
             Responde o WhatsApp de /{studio.slug}. Ligado, começa nas próximas mensagens.
           </p>
@@ -78,8 +100,53 @@ export default async function SuperAdminAgentDetailPage({ params }: AgentPagePro
 
       {ready && (
         <>
+          <section className="panel flex flex-col gap-3 p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="font-medium text-foreground">Uso em {month.label}</h2>
+              <p className="text-xs text-muted-foreground">
+                {agentAiSource(agent) === "padrao"
+                  ? `IA padrão do sistema${systemDefault ? ` (${systemDefault.model})` : " — não definida"}`
+                  : `IA personalizada (${agent?.model ?? "—"})`}
+              </p>
+            </div>
+            <dl className="grid grid-cols-2 gap-4 text-sm sm:grid-cols-5">
+              <div>
+                <dt className="text-xs text-muted-foreground">Custo</dt>
+                <dd className="font-semibold tabular-nums text-foreground">{formatUsd(usage.costUsd)}</dd>
+                <dd className="text-xs tabular-nums text-muted-foreground">{formatBrl(usage.costUsd * usdBrl)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Respostas</dt>
+                <dd className="font-semibold tabular-nums text-foreground">{usage.replies}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Horários marcados</dt>
+                <dd className="font-semibold tabular-nums text-foreground">{usage.bookings}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Para a equipe</dt>
+                <dd className="font-semibold tabular-nums text-foreground">{usage.handoffs}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-muted-foreground">Tokens</dt>
+                <dd className="font-semibold tabular-nums text-foreground">
+                  {(usage.inputTokens + usage.outputTokens).toLocaleString("pt-BR")}
+                </dd>
+                {usage.simulations > 0 && (
+                  <dd className="text-xs text-muted-foreground">
+                    {usage.simulations} {usage.simulations === 1 ? "teste" : "testes"} no simulador
+                  </dd>
+                )}
+              </div>
+            </dl>
+            {usage.hasEstimate && (
+              <p className="text-xs text-muted-foreground">Parte do custo foi estimada pelo preço do modelo.</p>
+            )}
+          </section>
+
           <AgentConfigForm
             studioId={id}
+            systemDefault={systemDefault}
             integrations={integrations.map((i) => ({
               id: i.id,
               name: i.name,
@@ -101,7 +168,7 @@ export default async function SuperAdminAgentDetailPage({ params }: AgentPagePro
             }}
           />
 
-          <AgentSimulator studioId={id} />
+          <AgentSimulator simulate={simulateAgentAction.bind(null, id)} />
 
           <section className="flex flex-col gap-3">
             <div>
@@ -117,12 +184,13 @@ export default async function SuperAdminAgentDetailPage({ params }: AgentPagePro
             ) : (
               <div className="panel overflow-hidden">
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[44rem] text-left text-sm">
+                  <table className="w-full min-w-[52rem] text-left text-sm">
                     <thead>
                       <tr className="border-b border-border text-xs text-muted-foreground">
                         <th className="px-4 py-2.5 font-medium">Quando</th>
                         <th className="px-4 py-2.5 font-medium">Situação</th>
                         <th className="px-4 py-2.5 font-medium">Resposta ou motivo</th>
+                        <th className="px-4 py-2.5 font-medium text-right">Custo</th>
                         <th className="px-4 py-2.5 font-medium text-right">Tempo</th>
                       </tr>
                     </thead>
@@ -148,6 +216,17 @@ export default async function SuperAdminAgentDetailPage({ params }: AgentPagePro
                             <td className="max-w-md px-4 py-2.5">
                               {run.reply && <p className="line-clamp-3 whitespace-pre-wrap text-foreground">{run.reply}</p>}
                               {run.detail && <p className="text-xs text-muted-foreground">{run.detail}</p>}
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums">
+                              {run.cost_usd != null ? (
+                                <span className="text-foreground" title={run.cost_estimated ? "Estimado pelo preço do modelo" : undefined}>
+                                  {run.cost_estimated ? "~" : ""}
+                                  {formatUsd(Number(run.cost_usd))}
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
+                              {run.model && <span className="block text-[11px] text-muted-foreground">{run.model}</span>}
                             </td>
                             <td className="whitespace-nowrap px-4 py-2.5 text-right tabular-nums text-muted-foreground">
                               {run.duration_ms ? `${(run.duration_ms / 1000).toFixed(1)}s` : "—"}

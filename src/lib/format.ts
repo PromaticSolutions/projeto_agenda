@@ -63,3 +63,12 @@ export function getStudioPublicUrl(slug: string): string {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
   return `${siteUrl}/${slug}`;
 }
+
+/**
+ * Link da cliente para cancelar ou remarcar o próprio horário (0029). O token
+ * é a credencial — este link só vai para a própria cliente: tela de
+ * confirmação, lembrete e resposta do agente.
+ */
+export function getBookingManageUrl(slug: string, token: string): string {
+  return `${getStudioPublicUrl(slug)}/horario/${token}`;
+}

@@ -109,6 +109,24 @@ export function ServiceFormDialog({ service }: { service?: ServiceWithAttachment
           </div>
 
           <div className="flex flex-col gap-2">
+            <Label htmlFor="buffer_min">Tempo de preparo depois (min)</Label>
+            <Input
+              id="buffer_min"
+              name="buffer_min"
+              type="number"
+              min={0}
+              max={120}
+              step={5}
+              defaultValue={service?.buffer_min ?? 0}
+              className="w-28"
+            />
+            <p className="text-xs text-muted-foreground">
+              Tempo para limpar e arrumar antes da próxima cliente. A página de agendamento
+              não oferece horário dentro dele. Deixe 0 se não precisar.
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-2">
             <Label htmlFor="color">Cor</Label>
             <div className="flex items-center gap-3 rounded-xl border border-input px-2.5 py-2">
               <div className="relative size-8 shrink-0 overflow-hidden rounded-full ring-1 ring-plum-900/10">

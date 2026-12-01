@@ -65,15 +65,16 @@ export function DashboardOverview({
   const best = bestWeekday(weekday);
   const nothingYet = totals.totalCount === 0;
 
-  /* A estimativa é rotulada como estimativa em TODO tile de dinheiro. O valor
-     sai da tabela de preços atual, não do que foi cobrado — e um número de
-     faturamento sem essa ressalva é lido como contabilidade. */
+  /* A estimativa é rotulada como estimativa em TODO tile de dinheiro. O preço
+     é o do serviço no dia em que a cliente marcou (0029), não o que foi de
+     fato cobrado no caixa — e um número de faturamento sem essa ressalva é
+     lido como contabilidade. */
   const moneyHint =
     totals.unpricedCount > 0
-      ? `Estimativa pelo preço atual dos serviços. ${totals.unpricedCount} ${
+      ? `Estimativa pelo preço de cada serviço no dia em que foi agendado. ${totals.unpricedCount} ${
           totals.unpricedCount === 1 ? "atendimento ficou" : "atendimentos ficaram"
         } de fora por não ter preço cadastrado.`
-      : "Estimativa pelo preço atual dos serviços, não pelo valor cobrado.";
+      : "Estimativa pelo preço de cada serviço no dia em que foi agendado. Quem faltou só sai da conta se for marcado como \"Faltou\".";
 
   const against = `vs. ${periodDays} dias anteriores`;
   const revenueDelta = toDelta(changeRate(totals.realizedCents, previous.realizedCents), against);
@@ -137,7 +138,13 @@ export function DashboardOverview({
           icon={CircleSlash}
           tone={totals.cancelRate >= 0.2 ? "warning" : "neutral"}
           delta={cancelDelta}
-          sublabel={`${totals.canceledCount} de ${totals.totalCount} no período`}
+          sublabel={
+            totals.noShowCount > 0
+              ? `${totals.canceledCount} de ${totals.totalCount} no período · ${totals.noShowCount} ${
+                  totals.noShowCount === 1 ? "falta" : "faltas"
+                }`
+              : `${totals.canceledCount} de ${totals.totalCount} no período`
+          }
         />
       </div>
 

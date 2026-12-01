@@ -14,7 +14,12 @@ export type BookingStatus =
   | "agendado"
   | "em_atendimento"
   | "finalizado"
-  | "cancelado";
+  | "cancelado"
+  /** 0029 — a cliente não veio. Ocupa o horário, mas não conta como visita. */
+  | "faltou";
+
+/** Gesto da cliente pelo link de cancelar/remarcar — 0029. */
+export type BookingClientAction = "cancelou" | "remarcou";
 
 /** enums da fila de mensagens — 0010_message_outbox.sql */
 export type MessageOutboxKind =
@@ -46,6 +51,11 @@ export interface IntegrationModel {
   name: string;
   kind: "chat" | "audio" | "other";
   free: boolean;
+  /** 0030 — US$ por token de entrada/saída, quando o provedor informa (OpenRouter). */
+  promptUsd?: number | null;
+  completionUsd?: number | null;
+  /** 0030 — tamanho máximo da conversa, em tokens. */
+  contextLength?: number | null;
 }
 export type AgentRunStatus = "respondeu" | "pausado" | "humano" | "limite" | "erro" | "simulacao";
 
@@ -177,6 +187,8 @@ export interface Database {
           /** Não-nulo = serviço arquivado (tinha bookings e não pode ser apagado). */
           archived_at: string | null;
           created_at: string;
+          /** 0029 — minutos de preparo depois do atendimento (0 a 120). */
+          buffer_min: number;
         };
         Insert: {
           id?: string;
@@ -189,6 +201,7 @@ export interface Database {
           notes?: string | null;
           archived_at?: string | null;
           created_at?: string;
+          buffer_min?: number;
         };
         Update: Partial<Database["public"]["Tables"]["services"]["Insert"]>;
         Relationships: [];
@@ -269,6 +282,14 @@ export interface Database {
           end_at: string;
           status: BookingStatus;
           created_at: string;
+          /** 0029 — preço do serviço no momento do agendamento (gatilho no banco). */
+          price_cents: number;
+          /** 0029 — tempo de preparo depois do atendimento, fotografado do serviço. */
+          buffer_min: number;
+          /** 0029 — credencial do link de cancelar/remarcar da cliente. */
+          manage_token: string;
+          client_action: BookingClientAction | null;
+          client_action_at: string | null;
         };
         Insert: {
           id?: string;
@@ -281,6 +302,11 @@ export interface Database {
           end_at: string;
           status?: BookingStatus;
           created_at?: string;
+          price_cents?: number;
+          buffer_min?: number;
+          manage_token?: string;
+          client_action?: BookingClientAction | null;
+          client_action_at?: string | null;
         };
         Update: Partial<Database["public"]["Tables"]["bookings"]["Insert"]>;
         Relationships: [];
@@ -913,6 +939,10 @@ export interface Database {
           input_tokens: number | null;
           output_tokens: number | null;
           duration_ms: number | null;
+          /** 0030 — o modelo que respondeu e quanto custou. */
+          model: string | null;
+          cost_usd: number | null;
+          cost_estimated: boolean;
           created_at: string;
         };
         Insert: {
@@ -926,9 +956,31 @@ export interface Database {
           input_tokens?: number | null;
           output_tokens?: number | null;
           duration_ms?: number | null;
+          model?: string | null;
+          cost_usd?: number | null;
+          cost_estimated?: boolean;
           created_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["agent_runs"]["Insert"]>;
+        Relationships: [];
+      };
+      /** 0030 — linha única: a IA padrão do sistema e a cotação do dólar. */
+      platform_ai_settings: {
+        Row: {
+          id: boolean;
+          integration_id: string | null;
+          model: string | null;
+          usd_brl: number;
+          updated_at: string;
+        };
+        Insert: {
+          id?: boolean;
+          integration_id?: string | null;
+          model?: string | null;
+          usd_brl?: number;
+          updated_at?: string;
+        };
+        Update: Partial<Database["public"]["Tables"]["platform_ai_settings"]["Insert"]>;
         Relationships: [];
       };
       /** 0028 — chamado de suporte aberto pelo dono do estúdio. */

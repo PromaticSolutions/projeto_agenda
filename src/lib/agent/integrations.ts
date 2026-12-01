@@ -5,6 +5,7 @@ import { isSupabaseServiceConfigured } from "@/lib/supabase/env";
 import { isMissingTableError } from "@/lib/supabase/errors";
 import { AGENT_PROVIDERS, classifyModel } from "@/lib/agent/providers";
 import { LlmError } from "@/lib/agent/llm";
+import { parseUsdPerToken } from "@/lib/agent/cost";
 import { decryptSecret } from "@/lib/agent/secrets";
 import type { AgentProvider, Database, IntegrationModel } from "@/lib/supabase/types";
 
@@ -48,6 +49,7 @@ interface OpenAiModelEntry {
   id?: string;
   name?: string;
   pricing?: { prompt?: string; completion?: string };
+  context_length?: number;
   supported_parameters?: string[];
 }
 
@@ -88,12 +90,21 @@ export async function listProviderModels(
       .filter((m): m is OpenAiModelEntry & { id: string } => typeof m.id === "string")
       // O agente depende de ferramentas: modelo que não as aceita não serve.
       .filter((m) => !Array.isArray(m.supported_parameters) || m.supported_parameters.includes("tools"))
-      .map((m) => ({
-        id: m.id,
-        name: m.name ?? m.id,
-        kind: classifyModel(m.id),
-        free: m.id.endsWith(":free") || (m.pricing?.prompt === "0" && m.pricing?.completion === "0"),
-      }));
+      .map((m) => {
+        const promptUsd = parseUsdPerToken(m.pricing?.prompt);
+        const completionUsd = parseUsdPerToken(m.pricing?.completion);
+        return {
+          id: m.id,
+          name: m.name ?? m.id,
+          kind: classifyModel(m.id),
+          free: m.id.endsWith(":free") || (promptUsd === 0 && completionUsd === 0),
+          // 0030: o preço vai junto, para o superadmin comparar e para estimar
+          // o custo quando o provedor não informar.
+          promptUsd,
+          completionUsd,
+          contextLength: typeof m.context_length === "number" ? m.context_length : null,
+        };
+      });
     return sortModels(models);
   }
 
@@ -187,4 +198,43 @@ export async function countIntegrationUsage(): Promise<Map<string, number>> {
 
 export function integrationApiKey(integration: AiIntegration): string {
   return decryptSecret(integration.api_key_encrypted);
+}
+
+// --- Conta no provedor (0030) --------------------------------------------------
+
+export interface ProviderAccount {
+  /** Créditos comprados, em US$. Nulo = o provedor não informa. */
+  creditsUsd: number | null;
+  /** Gasto total da conta, em US$. */
+  usedUsd: number | null;
+  usedThisMonthUsd: number | null;
+  /** Limite da chave, em US$. Nulo = sem limite. */
+  limitUsd: number | null;
+  freeTier: boolean | null;
+}
+
+/**
+ * Saldo e gasto da conta, perguntados ao provedor agora. Só o OpenRouter tem
+ * isso por API; para os outros, a resposta é nula e a tela manda ver no painel
+ * de cada um.
+ */
+export async function getProviderAccount(integration: AiIntegration): Promise<ProviderAccount | null> {
+  if (integration.provider !== "openrouter") return null;
+  const apiKey = integrationApiKey(integration);
+  const base = AGENT_PROVIDERS.openrouter.baseUrl!;
+  const [key, credits] = await Promise.all([
+    getJson(`${base}/key`, apiKey).catch(() => null),
+    getJson(`${base}/credits`, apiKey).catch(() => null),
+  ]);
+  const k = (key as { data?: Record<string, unknown> } | null)?.data ?? null;
+  const c = (credits as { data?: Record<string, unknown> } | null)?.data ?? null;
+  if (!k && !c) return null;
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return {
+    creditsUsd: num(c?.total_credits),
+    usedUsd: num(c?.total_usage) ?? num(k?.usage),
+    usedThisMonthUsd: num(k?.usage_monthly),
+    limitUsd: num(k?.limit),
+    freeTier: typeof k?.is_free_tier === "boolean" ? k.is_free_tier : null,
+  };
 }

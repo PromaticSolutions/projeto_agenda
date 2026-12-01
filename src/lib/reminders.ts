@@ -1,4 +1,4 @@
-import { formatFullDateLocal, formatTimeLocal } from "@/lib/format";
+import { formatFullDateLocal, formatTimeLocal, getBookingManageUrl } from "@/lib/format";
 import type { BookingStatus, ReminderSettings } from "@/lib/types";
 
 /**
@@ -15,6 +15,8 @@ export interface ReminderTemplateData {
   serviceName: string;
   studioName: string;
   startAt: Date;
+  /** Link da própria cliente para remarcar ou cancelar (0029). */
+  manageUrl: string;
 }
 
 /**
@@ -43,7 +45,11 @@ export const REMINDER_TOKENS: readonly ReminderToken[] = [
   { marker: "{data}", label: "data", read: (d) => formatFullDateLocal(d.startAt) },
   { marker: "{hora}", label: "horário", read: (d) => formatTimeLocal(d.startAt) },
   { marker: "{salao}", label: "nome do seu negócio", read: (d) => d.studioName },
+  { marker: "{link_horario}", label: "link para remarcar ou cancelar", read: (d) => d.manageUrl },
 ];
+
+/** O marcador do link de remarcar — a tela avisa quando a mensagem não tem. */
+export const MANAGE_LINK_MARKER = "{link_horario}";
 
 /**
  * Uma passada só, de propósito: trocar marcador por marcador em sequência
@@ -67,21 +73,21 @@ export const REMINDER_TEMPLATE_PRESETS: readonly {
     label: "Lembrete simpático",
     description: "Avisa do horário sem pedir resposta.",
     template:
-      "Oi {cliente}, tudo bem? Passando para lembrar do seu horário de {servico} em {data} às {hora}. Te espero! — {salao}",
+      "Oi {cliente}, tudo bem? Passando para lembrar do seu horário de {servico} em {data} às {hora}. Te espero! Se precisar remarcar: {link_horario} — {salao}",
   },
   {
     id: "confirmacao",
     label: "Pedido de confirmação",
     description: "Pede um sim e reduz falta.",
     template:
-      "Olá {cliente}! Seu {servico} está marcado para {data} às {hora}. Consegue confirmar que vem? É só responder esta mensagem. — {salao}",
+      "Olá {cliente}! Seu {servico} está marcado para {data} às {hora}. Consegue confirmar que vem? É só responder esta mensagem. Se não puder, remarque ou cancele aqui: {link_horario} — {salao}",
   },
   {
     id: "direta",
     label: "Curta e direta",
     description: "Só o essencial, sem rodeio.",
     template:
-      "{cliente}, seu horário de {servico} é {data} às {hora}. Qualquer imprevisto, me avise por aqui. — {salao}",
+      "{cliente}, seu horário de {servico} é {data} às {hora}. Imprevisto? Remarque aqui: {link_horario} — {salao}",
   },
 ];
 
@@ -99,6 +105,7 @@ export function exampleReminderData(startAt: Date): ReminderTemplateData {
     serviceName: "Design de sobrancelhas",
     studioName: "Bella Studio",
     startAt,
+    manageUrl: getBookingManageUrl("bella-studio", "3f6c1a2e-8b4d-4c1f-9e2a-7d5b0c9a1e44"),
   };
 }
 
@@ -149,6 +156,7 @@ export interface PlannableBooking {
   client_phone: string;
   start_at: string;
   status: BookingStatus;
+  manage_token: string;
 }
 
 export interface PlannedMessage {
@@ -162,6 +170,8 @@ export interface PlannedMessage {
 export interface PlanRemindersInput {
   now: Date;
   studioName: string;
+  /** Monta o link de remarcar de cada agendamento. */
+  studioSlug: string;
   settings: ReminderSettings;
   bookings: PlannableBooking[];
   serviceNameById: Map<string, string>;
@@ -178,7 +188,7 @@ export interface PlanRemindersInput {
  * janela de corrida entre duas execuções simultâneas.
  */
 export function planReminders(input: PlanRemindersInput): PlannedMessage[] {
-  const { now, settings, bookings, serviceNameById, studioName } = input;
+  const { now, settings, bookings, serviceNameById, studioName, studioSlug } = input;
   if (!settings.enabled) return [];
 
   const horizonMs = (input.horizonMinutes ?? REMINDER_PLAN_HORIZON_MINUTES) * 60_000;
@@ -205,6 +215,7 @@ export function planReminders(input: PlanRemindersInput): PlannedMessage[] {
         serviceName: serviceNameById.get(booking.service_id) ?? "seu atendimento",
         studioName,
         startAt,
+        manageUrl: getBookingManageUrl(studioSlug, booking.manage_token),
       }),
       // Lembrete cuja hora já passou (o dono ligou o recurso em cima da hora,
       // ou a antecedência é maior que o tempo até o atendimento) sai na próxima

@@ -14,12 +14,15 @@ import {
 } from "@/lib/mock/store";
 import { phoneVariants } from "@/lib/whatsapp/inbound";
 import { deleteConversationMediaObjects, listClientMediaPaths } from "@/lib/data/conversationMedia";
+import {
+  emptyClientStats,
+  summarizeClientBookings,
+  type ClientStats,
+  type ClientStatsBooking,
+} from "@/lib/client-stats";
 import type { Client } from "@/lib/types";
 
-export interface ClientWithStats extends Client {
-  totalBookings: number;
-  lastVisitAt: string | null;
-}
+export interface ClientWithStats extends Client, ClientStats {}
 
 export async function listMyClients(studioId: string): Promise<Client[]> {
   if (!isSupabaseConfigured) return mockListClients(studioId);
@@ -40,11 +43,17 @@ export async function listMyClients(studioId: string): Promise<Client[]> {
   );
 }
 
-/** Lista de clientes com contagem de agendamentos e última visita — para a tela /app/clients. */
-export async function listMyClientsWithStats(studioId: string): Promise<ClientWithStats[]> {
+/**
+ * Lista de clientes com os números do histórico — para /app/clients e para a
+ * lista de sumidas. As contas ficam em src/lib/client-stats.ts.
+ */
+export async function listMyClientsWithStats(
+  studioId: string,
+  now = new Date()
+): Promise<ClientWithStats[]> {
   const clients = await listMyClients(studioId);
 
-  let bookings: { client_id: string | null; start_at: string; status: string }[];
+  let bookings: ClientStatsBooking[];
   if (!isSupabaseConfigured) {
     bookings = mockListBookings(studioId);
   } else {
@@ -53,11 +62,7 @@ export async function listMyClientsWithStats(studioId: string): Promise<ClientWi
        vezes veio" e "última visita" de cada cliente. Truncado em mil, os dois
        números ficariam menores para os clientes mais antigos — errado de um
        jeito plausível, que é o pior. */
-    bookings = await fetchAllPages<{
-      client_id: string | null;
-      start_at: string;
-      status: string;
-    }>((from, to) =>
+    bookings = await fetchAllPages<ClientStatsBooking>((from, to) =>
       supabase
         .from("bookings")
         .select("client_id, start_at, status")
@@ -67,21 +72,11 @@ export async function listMyClientsWithStats(studioId: string): Promise<ClientWi
     );
   }
 
-  const statsByClient = new Map<string, { count: number; lastVisitAt: string | null }>();
-  for (const booking of bookings) {
-    if (!booking.client_id || booking.status === "cancelado") continue;
-    const current = statsByClient.get(booking.client_id) ?? { count: 0, lastVisitAt: null };
-    current.count += 1;
-    if (!current.lastVisitAt || booking.start_at > current.lastVisitAt) {
-      current.lastVisitAt = booking.start_at;
-    }
-    statsByClient.set(booking.client_id, current);
-  }
-
-  return clients.map((client) => {
-    const stats = statsByClient.get(client.id);
-    return { ...client, totalBookings: stats?.count ?? 0, lastVisitAt: stats?.lastVisitAt ?? null };
-  });
+  const statsByClient = summarizeClientBookings(bookings, now);
+  return clients.map((client) => ({
+    ...client,
+    ...(statsByClient.get(client.id) ?? emptyClientStats()),
+  }));
 }
 
 export async function getMyClient(studioId: string, id: string): Promise<Client | null> {

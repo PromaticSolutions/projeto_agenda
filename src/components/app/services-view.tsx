@@ -121,6 +121,7 @@ function GridView({ services }: { services: ServiceWithAttachments[] }) {
                 </output>
                 <span className="text-sm text-muted-foreground">
                   · {formatDurationMin(service.duration_min)}
+                  {service.buffer_min > 0 && ` + ${service.buffer_min} min de preparo`}
                 </span>
               </div>
   
@@ -176,6 +177,9 @@ function ListView({ services }: { services: ServiceWithAttachments[] }) {
                 </td>
                 <td className="px-4 py-3 text-right text-muted-foreground">
                   {formatDurationMin(service.duration_min)}
+                  {service.buffer_min > 0 && (
+                    <span className="block text-xs">+ {service.buffer_min} min de preparo</span>
+                  )}
                 </td>
                 <td className="hidden max-w-xs truncate px-4 py-3 text-muted-foreground md:table-cell">
                   {service.notes || "—"}

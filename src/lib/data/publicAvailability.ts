@@ -4,6 +4,7 @@ import { listPublicBlocksInRange } from "@/lib/data/blocks";
 import { listPublicBookingsInRange } from "@/lib/data/bookings";
 import {
   addLocalDays,
+  bookingBusyIntervals,
   getAvailableSlots,
   localDayRangeUtc,
   type Interval,
@@ -25,7 +26,16 @@ export const MAX_AVAILABILITY_DAYS = 31;
 
 export interface AvailabilityWindow {
   workingHours: WorkingHourShift[];
-  busy: Interval[];
+  /** Separados dos agendamentos porque o tempo de preparo só colide com eles. */
+  blocks: Interval[];
+  /** Agendamentos ativos, já com o preparo de cada um somado ao fim. */
+  bookings: Interval[];
+}
+
+/** O que o cálculo precisa do serviço que a cliente quer marcar. */
+export interface SlotService {
+  duration_min: number;
+  buffer_min: number;
 }
 
 export interface DayAvailability {
@@ -34,10 +44,15 @@ export interface DayAvailability {
   slots: { start: string; end: string }[];
 }
 
+/**
+ * `excludeBookingId`: o agendamento que a cliente está remarcando. O horário
+ * dele precisa aparecer livre — ela pode querer só mudar de 14h para 14h15.
+ */
 export async function loadAvailabilityWindow(
   studioId: string,
   fromDate: string,
-  days: number
+  days: number,
+  excludeBookingId?: string
 ): Promise<AvailabilityWindow> {
   const start = localDayRangeUtc(fromDate).start.toISOString();
   const end = localDayRangeUtc(addLocalDays(fromDate, days - 1)).end.toISOString();
@@ -50,18 +65,14 @@ export async function loadAvailabilityWindow(
 
   return {
     workingHours,
-    busy: [
-      ...blocks.map((b) => ({ start: new Date(b.start_at), end: new Date(b.end_at) })),
-      ...bookings
-        .filter((b) => b.status !== "cancelado")
-        .map((b) => ({ start: new Date(b.start_at), end: new Date(b.end_at) })),
-    ],
+    blocks: blocks.map((b) => ({ start: new Date(b.start_at), end: new Date(b.end_at) })),
+    bookings: bookingBusyIntervals(bookings, excludeBookingId),
   };
 }
 
 export function slotsByDay(
   window: AvailabilityWindow,
-  durationMin: number,
+  service: SlotService,
   fromDate: string,
   days: number,
   now = new Date()
@@ -70,12 +81,13 @@ export function slotsByDay(
     const date = addLocalDays(fromDate, offset);
     const slots = getAvailableSlots({
       date,
-      durationMin,
+      durationMin: service.duration_min,
+      bufferMin: service.buffer_min,
       workingHours: window.workingHours,
       // Os intervalos ocupados cobrem a janela inteira; o que não toca o dia
       // simplesmente não colide com nenhum candidato.
-      blocks: window.busy,
-      bookings: [],
+      blocks: window.blocks,
+      bookings: window.bookings,
       now,
     });
     return {
@@ -92,7 +104,7 @@ export function slotsByDay(
  */
 export async function nextSlotByService(
   studioId: string,
-  services: { id: string; duration_min: number }[],
+  services: ({ id: string } & SlotService)[],
   fromDate: string,
   days = 14
 ): Promise<Record<string, string | null>> {
@@ -101,7 +113,7 @@ export async function nextSlotByService(
   const now = new Date();
   return Object.fromEntries(
     services.map((service) => {
-      const first = slotsByDay(window, service.duration_min, fromDate, days, now).find(
+      const first = slotsByDay(window, service, fromDate, days, now).find(
         (day) => day.slots.length > 0
       );
       return [service.id, first?.slots[0]?.start ?? null];

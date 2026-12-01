@@ -5,7 +5,6 @@ import { usePathname } from "next/navigation";
 import {
   Bot,
   Building2,
-  Plug,
   LayoutDashboard,
   LifeBuoy,
   MessageCircle,
@@ -39,11 +38,16 @@ const NAV_ITEMS = [
   { href: "/superadmin/leads", label: "Leads", icon: UserPlus },
   { href: "/superadmin/chamados", label: "Chamados", icon: LifeBuoy },
   { href: "/superadmin/whatsapp", label: "WhatsApp", icon: MessageCircle },
-  { href: "/superadmin/agente", label: "Agente IA", icon: Bot },
-  { href: "/superadmin/integracoes", label: "Integrações", icon: Plug },
+  { href: "/superadmin/ia", label: "IA", icon: Bot },
 ] as const;
 
+/** As rotas antigas de agente e chaves viraram abas do módulo IA. */
+const AI_MODULE_PATHS = ["/superadmin/ia", "/superadmin/agente", "/superadmin/integracoes"];
+
 function isActive(pathname: string, href: string): boolean {
+  if (href === "/superadmin/ia") {
+    return AI_MODULE_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
+  }
   return pathname === href || (href !== "/superadmin" && pathname.startsWith(`${href}/`));
 }
 

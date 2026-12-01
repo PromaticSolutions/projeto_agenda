@@ -10,7 +10,7 @@ import type {
   WhatsAppConnection,
   WorkingHour,
 } from "@/lib/types";
-import { localDateTimeToUtc } from "@/lib/availability";
+import { addLocalDays, localDateTimeToUtc } from "@/lib/availability";
 
 /**
  * Store em memória usado quando o Supabase não está configurado (sem
@@ -90,6 +90,7 @@ function buildSeedDb(): MockDb {
       name: "Design de Sobrancelhas",
       price_cents: 6000,
       duration_min: 40,
+      buffer_min: 0,
       color: "#7C3AED",
       active: true,
       notes: null,
@@ -102,6 +103,7 @@ function buildSeedDb(): MockDb {
       name: "Extensão de Cílios",
       price_cents: 12000,
       duration_min: 90,
+      buffer_min: 15,
       color: "#8B5CF6",
       active: true,
       notes: null,
@@ -114,6 +116,7 @@ function buildSeedDb(): MockDb {
       name: "Micropigmentação",
       price_cents: 35000,
       duration_min: 120,
+      buffer_min: 0,
       color: "#E23FA0",
       active: true,
       notes: null,
@@ -126,6 +129,7 @@ function buildSeedDb(): MockDb {
       name: "Limpeza de Pele (pausado)",
       price_cents: 15000,
       duration_min: 60,
+      buffer_min: 0,
       color: "#A93CC9",
       active: false,
       notes: null,
@@ -180,13 +184,34 @@ function buildSeedDb(): MockDb {
       updated_at: new Date().toISOString(),
     },
   ];
-  const [clientAna, clientCamila, clientJuliana] = clients;
+  // Patrícia é a cliente "sumida" da demonstração: veio duas vezes e não
+  // voltou mais — é ela que aparece em Clientes › Sumidas.
+  clients.push({
+    id: uid(),
+    studio_id: MOCK_STUDIO_ID,
+    name: "Patrícia Lima",
+    phone: "5511954321098",
+    notes: null,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  });
+  const [clientAna, clientCamila, clientJuliana, clientPatricia] = clients;
+
+  /** Os campos que o banco preenche sozinho (gatilho e defaults da 0029). */
+  const snapshot = (service: Service) => ({
+    price_cents: service.price_cents,
+    buffer_min: service.buffer_min,
+    manage_token: uid(),
+    client_action: null,
+    client_action_at: null,
+  });
 
   const bookings: Booking[] = [
     {
       id: uid(),
       studio_id: MOCK_STUDIO_ID,
       service_id: svcSobrancelhas.id,
+      ...snapshot(svcSobrancelhas),
       client_id: clientAna.id,
       client_name: clientAna.name,
       client_phone: clientAna.phone,
@@ -199,6 +224,7 @@ function buildSeedDb(): MockDb {
       id: uid(),
       studio_id: MOCK_STUDIO_ID,
       service_id: svcCilios.id,
+      ...snapshot(svcCilios),
       client_id: clientCamila.id,
       client_name: clientCamila.name,
       client_phone: clientCamila.phone,
@@ -211,6 +237,7 @@ function buildSeedDb(): MockDb {
       id: uid(),
       studio_id: MOCK_STUDIO_ID,
       service_id: svcMicro.id,
+      ...snapshot(svcMicro),
       client_id: clientJuliana.id,
       client_name: clientJuliana.name,
       client_phone: clientJuliana.phone,
@@ -219,6 +246,32 @@ function buildSeedDb(): MockDb {
       status: "agendado",
       created_at: new Date().toISOString(),
     },
+    {
+      id: uid(),
+      studio_id: MOCK_STUDIO_ID,
+      service_id: svcSobrancelhas.id,
+      ...snapshot(svcSobrancelhas),
+      client_id: clientCamila.id,
+      client_name: clientCamila.name,
+      client_phone: clientCamila.phone,
+      start_at: localDateTimeToUtc(addLocalDays(today, -1), "15:00").toISOString(),
+      end_at: localDateTimeToUtc(addLocalDays(today, -1), "15:40").toISOString(),
+      status: "faltou",
+      created_at: new Date().toISOString(),
+    },
+    ...[95, 60].map((daysAgo) => ({
+      id: uid(),
+      studio_id: MOCK_STUDIO_ID,
+      service_id: svcCilios.id,
+      ...snapshot(svcCilios),
+      client_id: clientPatricia.id,
+      client_name: clientPatricia.name,
+      client_phone: clientPatricia.phone,
+      start_at: localDateTimeToUtc(addLocalDays(today, -daysAgo), "10:00").toISOString(),
+      end_at: localDateTimeToUtc(addLocalDays(today, -daysAgo), "11:30").toISOString(),
+      status: "finalizado" as const,
+      created_at: new Date().toISOString(),
+    })),
   ];
 
   // Lembretes e WhatsApp nascem vazios: sem linha = configuração padrão,
@@ -465,8 +518,24 @@ function hasScheduleConflict(
   );
 }
 
+/** O que o gatilho `bookings_snapshot_service` (0029) grava a partir do serviço. */
+function serviceSnapshot(serviceId: string): Pick<Booking, "price_cents" | "buffer_min"> {
+  const service = services.find((s) => s.id === serviceId);
+  return { price_cents: service?.price_cents ?? 0, buffer_min: service?.buffer_min ?? 0 };
+}
+
 export function mockCreateBooking(
-  input: Omit<Booking, "id" | "created_at" | "status">
+  input: Omit<
+    Booking,
+    | "id"
+    | "created_at"
+    | "status"
+    | "price_cents"
+    | "buffer_min"
+    | "manage_token"
+    | "client_action"
+    | "client_action_at"
+  >
 ): CreateBookingResult {
   if (hasScheduleConflict(input.studio_id, input.start_at, input.end_at)) {
     return { ok: false, error: "conflict" };
@@ -474,6 +543,10 @@ export function mockCreateBooking(
 
   const booking: Booking = {
     ...input,
+    ...serviceSnapshot(input.service_id),
+    manage_token: uid(),
+    client_action: null,
+    client_action_at: null,
     id: uid(),
     status: "agendado",
     created_at: new Date().toISOString(),
@@ -507,6 +580,7 @@ export function mockUpdateBookingSchedule(
   }
   bookings[idx] = {
     ...current,
+    ...(input.serviceId !== current.service_id ? serviceSnapshot(input.serviceId) : {}),
     service_id: input.serviceId,
     start_at: input.startAt,
     end_at: input.endAt,
@@ -516,6 +590,20 @@ export function mockUpdateBookingSchedule(
 
 export function mockGetBooking(id: string): Booking | null {
   return bookings.find((b) => b.id === id) ?? null;
+}
+
+export function mockGetBookingByToken(token: string): Booking | null {
+  return bookings.find((b) => b.manage_token === token) ?? null;
+}
+
+export function mockPatchBooking(
+  id: string,
+  patch: Partial<Pick<Booking, "status" | "client_action" | "client_action_at">>
+): Booking {
+  const idx = bookings.findIndex((b) => b.id === id);
+  if (idx === -1) throw new Error("Agendamento não encontrado");
+  bookings[idx] = { ...bookings[idx], ...patch };
+  return bookings[idx];
 }
 
 // ---------------------------------------------------------------------------

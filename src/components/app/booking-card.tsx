@@ -1,7 +1,7 @@
-import { Phone } from "lucide-react";
+import { Phone, UserRoundPen } from "lucide-react";
 import { BookingFormDialog } from "@/components/app/booking-form-dialog";
 import { BookingStatusSelect } from "@/components/app/booking-status-select";
-import { formatPhoneDisplay, formatPriceCents, formatTimeLocal } from "@/lib/format";
+import { formatDateLocal, formatPhoneDisplay, formatPriceCents, formatTimeLocal } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Booking, Service } from "@/lib/types";
 
@@ -77,10 +77,34 @@ export function BookingCard({
           </p>
         </div>
 
+        {booking.client_action && <ClientActionNote booking={booking} />}
+
         <div className="flex items-center justify-between gap-2 border-t border-border pt-3">
           <BookingStatusSelect bookingId={booking.id} status={booking.status} />
         </div>
       </div>
     </li>
+  );
+}
+
+/**
+ * O que a cliente fez sozinha pelo link (0029). Sem isto a atendente só
+ * descobriria o cancelamento quando a cadeira ficasse vazia.
+ */
+export function ClientActionNote({
+  booking,
+  className,
+}: {
+  booking: Pick<Booking, "client_action" | "client_action_at">;
+  className?: string;
+}) {
+  if (!booking.client_action) return null;
+  const when = booking.client_action_at ? new Date(booking.client_action_at) : null;
+  return (
+    <p className={cn("flex items-center gap-1.5 text-xs font-medium text-amber-700 dark:text-amber-400", className)}>
+      <UserRoundPen className="size-3.5 shrink-0" aria-hidden />
+      {booking.client_action === "cancelou" ? "Cancelado" : "Remarcado"} pela cliente
+      {when && ` em ${formatDateLocal(when)} às ${formatTimeLocal(when)}`}
+    </p>
   );
 }

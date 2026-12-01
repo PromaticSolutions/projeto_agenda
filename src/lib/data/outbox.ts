@@ -222,6 +222,41 @@ export async function cancelRemindersForCanceledBookings(
   return data?.length ?? 0;
 }
 
+/**
+ * Solta os lembretes de um agendamento que mudou de horário ou foi cancelado.
+ *
+ * Dois problemas, um por estado da mensagem:
+ * - a PENDENTE foi escrita com o horário antigo no texto e na hora de envio —
+ *   sairia dizendo "amanhã às 14h" de um horário que não existe mais;
+ * - a já ENVIADA segura o índice único (booking_id, kind), e o planejador não
+ *   conseguiria enfileirar o lembrete do horário novo. Era o caso comum: o
+ *   lembrete chega, a cliente remarca pelo link, e o horário novo ficava sem
+ *   aviso nenhum.
+ *
+ * Por isso a pendente é cancelada e TODAS perdem o `booking_id`. A linha
+ * continua no histórico da tela de WhatsApp (estúdio, telefone, texto) — só
+ * deixa de ocupar a vaga do lembrete daquele agendamento.
+ */
+export async function detachRemindersFromBooking(bookingId: string): Promise<void> {
+  const supabase = createServiceRoleSupabaseClient();
+  const now = new Date().toISOString();
+
+  const { error: cancelError } = await supabase
+    .from("message_outbox")
+    .update({ status: "cancelado", last_error: "Horário alterado", updated_at: now })
+    .eq("booking_id", bookingId)
+    .eq("kind", "lembrete")
+    .eq("status", "pendente");
+  if (cancelError) throw cancelError;
+
+  const { error } = await supabase
+    .from("message_outbox")
+    .update({ booking_id: null, updated_at: now })
+    .eq("booking_id", bookingId)
+    .eq("kind", "lembrete");
+  if (error) throw error;
+}
+
 /** Histórico recente do estúdio — alimenta o log da tela de WhatsApp. */
 export async function listRecentMessages(
   studioId: string,

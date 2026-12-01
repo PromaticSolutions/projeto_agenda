@@ -37,6 +37,7 @@ function friendly(cause: unknown): string {
 function revalidate() {
   revalidatePath("/superadmin/integracoes");
   revalidatePath("/superadmin/agente", "layout");
+  revalidatePath("/superadmin/ia", "layout");
 }
 
 const createSchema = z.object({

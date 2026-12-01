@@ -1,6 +1,7 @@
 import "server-only";
 import { ImportConversationsButton } from "@/components/app/import-conversations-button";
 import { ConversationMediaBackfill } from "@/components/app/conversation-media-backfill";
+import { MEDIA_STORAGE_ENABLED } from "@/lib/conversation-media-flag";
 
 /** Cabeçalho comum às duas rotas de Conversas (a lista e a conversa aberta). */
 export function ConversationsHeader({ hasConversations }: { hasConversations: boolean }) {
@@ -13,7 +14,7 @@ export function ConversationsHeader({ hasConversations }: { hasConversations: bo
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        {hasConversations && <ConversationMediaBackfill />}
+        {hasConversations && MEDIA_STORAGE_ENABLED && <ConversationMediaBackfill />}
         <ImportConversationsButton hasConversations={hasConversations} />
       </div>
     </header>

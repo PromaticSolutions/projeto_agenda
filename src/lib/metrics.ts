@@ -1,4 +1,5 @@
 import { addLocalDays, utcToLocalDate, weekdayOfDate } from "@/lib/availability";
+import { countsAsVisit } from "@/lib/booking-status";
 import type { BookingStatus } from "@/lib/types";
 
 /**
@@ -12,24 +13,24 @@ import type { BookingStatus } from "@/lib/types";
  *
  * ## O que "realizado" significa aqui, e por quê
  *
- * Realizado é **o que já passou e não foi cancelado** — não apenas o que está
- * marcado como `finalizado`. Marcar o status é um gesto que a dona do salão
- * faz no fim do atendimento, e quem está com a mão na cliente esquece. Contar
- * só o `finalizado` mostraria faturamento perto de zero num salão cheio, e o
- * painel inteiro pareceria quebrado.
+ * Realizado é **o que já passou e não foi cancelado nem marcado como falta**
+ * — não apenas o que está marcado como `finalizado`. Marcar o status é um
+ * gesto que a dona do salão faz no fim do atendimento, e quem está com a mão
+ * na cliente esquece. Contar só o `finalizado` mostraria faturamento perto de
+ * zero num salão cheio, e o painel inteiro pareceria quebrado.
  *
- * A escolha tem o erro oposto: a cliente que faltou e nunca foi cancelada
- * entra na conta. Por isso `confirmedCount` sai separado — é com ele que a
- * tela diz quanta confiança o número merece — e por isso todo valor desta
- * camada é ESTIMATIVA, rotulada como tal na interface.
+ * A escolha tem o erro oposto: a cliente que faltou e que ninguém marcou como
+ * `faltou` entra na conta. Por isso `confirmedCount` sai separado — é com ele
+ * que a tela diz quanta confiança o número merece — e por isso todo valor
+ * desta camada é ESTIMATIVA, rotulada como tal na interface.
  *
- * ## Por que o valor é estimado mesmo quando o preço existe
+ * ## De onde vem o preço
  *
- * `bookings` guarda `service_id`, não o preço cobrado. O valor sai da tabela
- * de preços ATUAL, então mudar o preço de um serviço reescreve o passado, e
- * serviço apagado não tem preço nenhum (vira `unpricedCount`). Resolver isso
- * de verdade exige gravar o preço na linha do agendamento — mudança de schema,
- * fora do alcance de uma tela.
+ * Desde a 0029 o agendamento grava o preço do serviço no momento em que nasce
+ * (`bookings.price_cents`), e é ele que vale: mudar o preço hoje não reescreve
+ * o mês passado, e serviço apagado continua contando pelo que custava. A
+ * tabela de preços atual (`PriceTable`) só entra para linha sem preço gravado
+ * — o que, depois da migração, quer dizer dado de teste ou fixture antiga.
  */
 
 /** O mínimo que o painel precisa de um agendamento. */
@@ -40,10 +41,17 @@ export interface MetricBooking {
   client_phone: string;
   start_at: string;
   status: BookingStatus;
+  /** Preço gravado no agendamento (0029). Ausente = cai na `PriceTable`. */
+  price_cents?: number | null;
 }
 
 /** Preço em centavos por `service_id`. Ausente = serviço sem preço conhecido. */
 export type PriceTable = ReadonlyMap<string, number>;
+
+/** O valor de um agendamento: o gravado nele, ou o da tabela atual. */
+function bookingCents(booking: MetricBooking, prices: PriceTable): number | undefined {
+  return booking.price_cents ?? prices.get(booking.service_id);
+}
 
 /** Intervalo de datas locais do estúdio, inclusive nas duas pontas. */
 export interface DateRange {
@@ -93,23 +101,30 @@ export function inRange(bookings: readonly MetricBooking[], range: DateRange): M
 export interface PeriodTotals {
   /** Tudo que caiu no período, inclusive cancelado. */
   totalCount: number;
-  /** Já passou e não foi cancelado. */
+  /** Já passou e não foi cancelado nem marcado como falta. */
   realizedCount: number;
   /** Dos realizados, quantos a dona marcou como `finalizado` de fato. */
   confirmedCount: number;
   /** Realizados cujo serviço não tem preço na tabela atual. */
   unpricedCount: number;
   canceledCount: number;
+  /** Marcados como `faltou` — fora do faturamento, mas não somem do painel. */
+  noShowCount: number;
   /** Ainda vai acontecer e não foi cancelado. */
   upcomingCount: number;
   realizedCents: number;
   expectedCents: number;
   averageTicketCents: number;
   cancelRate: number;
+  /**
+   * Faltas sobre o que a cliente deveria ter comparecido (realizados +
+   * faltas). Cancelado fica fora: quem avisou não faltou.
+   */
+  noShowRate: number;
 }
 
 function isRealized(booking: MetricBooking, now: Date): boolean {
-  return booking.status !== "cancelado" && new Date(booking.start_at) <= now;
+  return countsAsVisit(booking.status) && new Date(booking.start_at) <= now;
 }
 
 export function summarizePeriod(
@@ -123,11 +138,13 @@ export function summarizePeriod(
     confirmedCount: 0,
     unpricedCount: 0,
     canceledCount: 0,
+    noShowCount: 0,
     upcomingCount: 0,
     realizedCents: 0,
     expectedCents: 0,
     averageTicketCents: 0,
     cancelRate: 0,
+    noShowRate: 0,
   };
 
   let pricedRealized = 0;
@@ -137,8 +154,12 @@ export function summarizePeriod(
       totals.canceledCount += 1;
       continue;
     }
+    if (booking.status === "faltou") {
+      totals.noShowCount += 1;
+      continue;
+    }
 
-    const cents = prices.get(booking.service_id);
+    const cents = bookingCents(booking, prices);
 
     if (isRealized(booking, now)) {
       totals.realizedCount += 1;
@@ -161,6 +182,8 @@ export function summarizePeriod(
   totals.averageTicketCents =
     pricedRealized > 0 ? Math.round(totals.realizedCents / pricedRealized) : 0;
   totals.cancelRate = bookings.length > 0 ? totals.canceledCount / bookings.length : 0;
+  const expectedToShow = totals.realizedCount + totals.noShowCount;
+  totals.noShowRate = expectedToShow > 0 ? totals.noShowCount / expectedToShow : 0;
 
   return totals;
 }
@@ -206,7 +229,7 @@ export function revenueByLocalDay(
     // atendimento depois das 21h para o dia seguinte.
     const point = byDate.get(utcToLocalDate(new Date(booking.start_at)));
     if (!point) continue;
-    point.cents += prices.get(booking.service_id) ?? 0;
+    point.cents += bookingCents(booking, prices) ?? 0;
     point.count += 1;
   }
 
@@ -235,7 +258,7 @@ export function revenueByWeekday(
   for (const booking of bookings) {
     if (!isRealized(booking, now)) continue;
     const point = points[weekdayOfDate(utcToLocalDate(new Date(booking.start_at)))];
-    point.cents += prices.get(booking.service_id) ?? 0;
+    point.cents += bookingCents(booking, prices) ?? 0;
     point.count += 1;
   }
 
@@ -283,7 +306,7 @@ export function rankBookings(
     if (!identity) continue;
 
     const row = rows.get(identity.key) ?? { ...identity, cents: 0, count: 0 };
-    row.cents += prices.get(booking.service_id) ?? 0;
+    row.cents += bookingCents(booking, prices) ?? 0;
     row.count += 1;
     rows.set(identity.key, row);
   }

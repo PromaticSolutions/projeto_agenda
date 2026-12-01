@@ -2,6 +2,7 @@ import "server-only";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service";
 import { fetchAllPages } from "@/lib/supabase/paginate";
 import { STUDIO_TIMEZONE, utcToLocalDate } from "@/lib/availability";
+import { countsAsVisit } from "@/lib/booking-status";
 import type {
   Block,
   Booking,
@@ -100,6 +101,7 @@ export async function getPlatformOverview(): Promise<PlatformOverview> {
     supabase.from("message_outbox").select("*", { count: "exact", head: true }).eq("status", "enviado").gte("created_at", since30d),
     supabase.from("message_outbox").select("*", { count: "exact", head: true }).eq("status", "falhou").gte("created_at", since30d),
     supabase.from("message_outbox").select("*", { count: "exact", head: true }).eq("status", "pendente"),
+    supabase.from("bookings").select("*", { count: "exact", head: true }).eq("status", "faltou"),
   ]);
   for (const result of counts) {
     if (result.error) throw result.error;
@@ -119,10 +121,11 @@ export async function getPlatformOverview(): Promise<PlatformOverview> {
       status: BookingStatus;
       start_at: string;
       created_at: string;
+      price_cents: number;
     }>((from, to) =>
       supabase
         .from("bookings")
-        .select("studio_id, service_id, status, start_at, created_at")
+        .select("studio_id, service_id, status, start_at, created_at, price_cents")
         .gte("start_at", since30d)
         .order("start_at")
         .order("id")
@@ -135,8 +138,10 @@ export async function getPlatformOverview(): Promise<PlatformOverview> {
 
   const priceById = new Map(services.map((s) => [s.id, s.price_cents]));
   const attended = recentBookings.filter((b) => b.status === "finalizado");
+  // O preço gravado no agendamento (0029) vale mais que a tabela atual: é o
+  // que foi cobrado, e não muda quando o serviço muda de preço.
   const attendedVolume30dCents = attended.reduce(
-    (total, booking) => total + (priceById.get(booking.service_id) ?? 0),
+    (total, booking) => total + (booking.price_cents ?? priceById.get(booking.service_id) ?? 0),
     0
   );
 
@@ -157,6 +162,7 @@ export async function getPlatformOverview(): Promise<PlatformOverview> {
       em_atendimento: n(8),
       finalizado: n(9),
       cancelado: canceled,
+      faltou: n(20),
     },
     cancellationRate: totalBookings > 0 ? canceled / totalBookings : 0,
 
@@ -556,6 +562,7 @@ export async function getStudioDetail(studioId: string): Promise<StudioDetail | 
     em_atendimento: 0,
     finalizado: 0,
     cancelado: 0,
+    faltou: 0,
   };
   let attended30d = 0;
   let attendedVolume30dCents = 0;
@@ -567,10 +574,11 @@ export async function getStudioDetail(studioId: string): Promise<StudioDetail | 
   for (const booking of allBookings) {
     bookingsByStatus[booking.status] += 1;
     if (booking.status === "finalizado") {
-      attendedVolumeTotalCents += priceById.get(booking.service_id) ?? 0;
+      const cents = booking.price_cents ?? priceById.get(booking.service_id) ?? 0;
+      attendedVolumeTotalCents += cents;
       if (booking.start_at >= since30d) {
         attended30d += 1;
-        attendedVolume30dCents += priceById.get(booking.service_id) ?? 0;
+        attendedVolume30dCents += cents;
       }
     }
     // Ocupação conta o que reserva a agenda: cancelado libera o horário.
@@ -593,7 +601,7 @@ export async function getStudioDetail(studioId: string): Promise<StudioDetail | 
         service,
         bookings: ofService.length,
         attended: done.length,
-        volumeCents: done.length * service.price_cents,
+        volumeCents: done.reduce((total, b) => total + (b.price_cents ?? service.price_cents), 0),
       };
     })
     .sort((a, b) => b.bookings - a.bookings);
@@ -601,7 +609,7 @@ export async function getStudioDetail(studioId: string): Promise<StudioDetail | 
   // Clientes: recorrência é o número que diz se o estúdio retém.
   const bookingsByClient = new Map<string, { count: number; last: string | null }>();
   for (const booking of allBookings) {
-    if (!booking.client_id || booking.status === "cancelado") continue;
+    if (!booking.client_id || !countsAsVisit(booking.status)) continue;
     const row = bookingsByClient.get(booking.client_id) ?? { count: 0, last: null };
     row.count += 1;
     if (!row.last || booking.start_at > row.last) row.last = booking.start_at;

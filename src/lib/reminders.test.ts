@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  MANAGE_LINK_MARKER,
   REMINDER_PLAN_HORIZON_MINUTES,
   REMINDER_TEMPLATE_PRESETS,
   REMINDER_TOKENS,
@@ -33,6 +34,7 @@ function booking(overrides: Partial<PlannableBooking> = {}): PlannableBooking {
     client_phone: "5511987654321",
     start_at: startAt.toISOString(),
     status: "agendado" as BookingStatus,
+    manage_token: "3f6c1a2e-8b4d-4c1f-9e2a-7d5b0c9a1e44",
     ...overrides,
   };
 }
@@ -46,6 +48,7 @@ describe("renderReminderMessage", () => {
       serviceName: "Design de sobrancelha",
       studioName: "Bella Studio",
       startAt,
+      manageUrl: "https://app.exemplo.com/bella/horario/abc",
     });
     expect(body).toBe(
       "Olá Ana! Seu Design de sobrancelha é em 19/08/2026 às 14:00. — Bella Studio"
@@ -55,7 +58,7 @@ describe("renderReminderMessage", () => {
   it("deixa marcador desconhecido intacto em vez de apagar", () => {
     const body = renderReminderMessage(
       { ...settings, message_template: "Oi {cliente}, {inexistente}" },
-      { clientName: "Ana", serviceName: "X", studioName: "Y", startAt }
+      { clientName: "Ana", serviceName: "X", studioName: "Y", startAt, manageUrl: "" }
     );
     expect(body).toBe("Oi Ana, {inexistente}");
   });
@@ -63,7 +66,7 @@ describe("renderReminderMessage", () => {
   it("põe o link em linha separada quando ligado", () => {
     const body = renderReminderMessage(
       { ...settings, include_link: true, link_url: "https://exemplo.com" },
-      { clientName: "Ana", serviceName: "X", studioName: "Y", startAt }
+      { clientName: "Ana", serviceName: "X", studioName: "Y", startAt, manageUrl: "" }
     );
     expect(body.endsWith("\n\nhttps://exemplo.com")).toBe(true);
   });
@@ -71,7 +74,7 @@ describe("renderReminderMessage", () => {
   it("ignora o link quando a URL está vazia, mesmo com a opção ligada", () => {
     const body = renderReminderMessage(
       { ...settings, include_link: true, link_url: null },
-      { clientName: "Ana", serviceName: "X", studioName: "Y", startAt }
+      { clientName: "Ana", serviceName: "X", studioName: "Y", startAt, manageUrl: "" }
     );
     expect(body.includes("\n\n")).toBe(false);
   });
@@ -116,6 +119,7 @@ describe("reminderScheduledFor", () => {
 describe("planReminders", () => {
   const base = {
     studioName: "Bella Studio",
+    studioSlug: "bella-studio",
     serviceNameById: serviceNames,
     settings,
   };
@@ -194,5 +198,28 @@ describe("planReminders", () => {
       serviceNameById: new Map(),
     });
     expect(planned[0].body).toContain("seu atendimento");
+  });
+});
+
+describe("link para remarcar", () => {
+  it("o marcador vira o link da própria cliente, montado pelo token", () => {
+    const [planned] = planReminders({
+      // Meia hora antes do horário: o lembrete já venceu e entra na fila.
+      now: new Date(startAt.getTime() - 30 * 60_000),
+      studioName: "Bella Studio",
+      studioSlug: "bella-studio",
+      serviceNameById: serviceNames,
+      settings: { ...settings, enabled: true, message_template: "Remarque: {link_horario}" },
+      bookings: [booking()],
+    });
+    expect(planned.body).toMatch(
+      /^Remarque: https?:\/\/.+\/bella-studio\/horario\/3f6c1a2e-8b4d-4c1f-9e2a-7d5b0c9a1e44$/
+    );
+  });
+
+  it("todos os textos prontos já trazem o link", () => {
+    for (const preset of REMINDER_TEMPLATE_PRESETS) {
+      expect(preset.template).toContain(MANAGE_LINK_MARKER);
+    }
   });
 });

@@ -2,15 +2,22 @@ import Link from "next/link";
 import { Bot, ChevronRight } from "lucide-react";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service";
 import { listWhatsAppConnectionsByStudioIds } from "@/lib/data/whatsapp";
-import { isAgentSchemaReady, listAgentConfigs, summarizeAgentsToday } from "@/lib/agent/data";
+import {
+  agentAiSource,
+  getPlatformAiSettings,
+  isAgentSchemaReady,
+  listAgentConfigs,
+  summarizeAgentsToday,
+} from "@/lib/agent/data";
 import { AGENT_PROVIDERS } from "@/lib/agent/providers";
 import { listIntegrations } from "@/lib/agent/integrations";
 import { AgentToggle } from "@/components/superadmin/agent-toggle";
 import { MigrationNotice } from "@/components/superadmin/migration-notice";
+import { AiModuleTabs } from "@/components/superadmin/ai-module-tabs";
 import { formatTimeLocal } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-export const metadata = { title: "Agente IA — Timely Admin" };
+export const metadata = { title: "Salões · IA — Timely Admin" };
 
 /**
  * Agente de IA do WhatsApp, cliente a cliente.
@@ -30,27 +37,31 @@ export default async function SuperAdminAgentPage() {
   if (error) throw error;
 
   const ids = (studios ?? []).map((s) => s.id);
-  const [configs, summaries, connections, integrations] = await Promise.all([
+  const [configs, summaries, connections, integrations, settings] = await Promise.all([
     listAgentConfigs(),
     summarizeAgentsToday(),
     listWhatsAppConnectionsByStudioIds(ids),
     listIntegrations(),
+    getPlatformAiSettings().catch(() => null),
   ]);
+  const systemModel = settings?.integration_id && settings.model ? settings.model : null;
   const integrationById = new Map(integrations.map((i) => [i.id, i]));
   const connectionByStudio = new Map(connections.map((c) => [c.studio_id, c]));
   const activeCount = [...configs.values()].filter((c) => c.enabled).length;
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
-      <header className="space-y-1 border-b border-border pb-5">
+      <header className="space-y-1">
         <h1 className="flex items-center gap-2 text-xl font-semibold text-foreground">
-          <Bot className="size-5 text-primary" aria-hidden /> Agente IA
+          <Bot className="size-5 text-primary" aria-hidden /> IA
         </h1>
         <p className="text-sm text-muted-foreground">
-          A IA que responde o WhatsApp de cada estúdio. Ligou, começa a responder as próximas
-          mensagens. Clique no cliente para escolher a IA e o jeito de falar.
+          A IA que responde o WhatsApp de cada salão. Ligou, começa a responder as próximas
+          mensagens. Clique no salão para dar a ele uma IA diferente da padrão, ver o custo e o que
+          ela fez.
         </p>
       </header>
+      <AiModuleTabs active="saloes" />
 
       {!ready && <MigrationNotice migration="0026_ai_agent.sql" feature="O agente de IA" />}
 
@@ -95,9 +106,20 @@ export default async function SuperAdminAgentPage() {
                       )}
                     </td>
                     <td className="px-4 py-2.5">
-                      {config?.model && (config.integration_id ? integrationById.has(config.integration_id) : config.api_key_last4) ? (
+                      {agentAiSource(config ?? null) === "padrao" ? (
+                        systemModel ? (
+                          <>
+                            <p className="text-foreground">Padrão</p>
+                            <p className="text-xs text-muted-foreground">{systemModel}</p>
+                          </>
+                        ) : (
+                          <span className="text-xs text-amber-700">sem IA padrão definida</span>
+                        )
+                      ) : config?.model &&
+                        (config.integration_id ? integrationById.has(config.integration_id) : config.api_key_last4) ? (
                         <>
                           <p className="text-foreground">
+                            Personalizada ·{" "}
                             {config.integration_id
                               ? integrationById.get(config.integration_id)!.name
                               : AGENT_PROVIDERS[config.provider].label}

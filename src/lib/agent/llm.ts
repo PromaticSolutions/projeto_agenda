@@ -17,6 +17,8 @@ export interface LlmConfig {
   baseUrl: string | null;
   model: string;
   apiKey: string;
+  /** 0030 — preço do modelo, para estimar o custo quando o provedor não informa. */
+  pricing?: { promptUsd: number | null | undefined; completionUsd: number | null | undefined } | null;
 }
 
 export interface ChatMessage {
@@ -41,6 +43,8 @@ export interface ToolLoopResult {
   toolsUsed: string[];
   inputTokens: number;
   outputTokens: number;
+  /** Custo informado pelo provedor, em US$. Nulo = ele não informa (0030). */
+  costUsd: number | null;
   /** O modelo recusou responder (filtro de segurança do provedor). */
   refused: boolean;
 }
@@ -134,6 +138,7 @@ async function openAiLoop(
   const toolsUsed: string[] = [];
   let inputTokens = 0;
   let outputTokens = 0;
+  let costUsd: number | null = null;
 
   for (let step = 0; step < MAX_STEPS; step++) {
     const res = await fetch(url, {
@@ -147,6 +152,8 @@ async function openAiLoop(
       body: JSON.stringify({
         model: config.model,
         messages,
+        // OpenRouter devolve o custo real de cada chamada em `usage.cost`.
+        ...(config.provider === "openrouter" ? { usage: { include: true } } : {}),
         ...(tools.length > 0
           ? {
               tools: tools.map((t) => ({
@@ -168,7 +175,7 @@ async function openAiLoop(
 
     const data = (await res.json().catch(() => null)) as {
       choices?: { message?: OpenAiMessage }[];
-      usage?: { prompt_tokens?: number; completion_tokens?: number };
+      usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number };
       error?: { message?: string } | string;
     } | null;
 
@@ -176,13 +183,14 @@ async function openAiLoop(
 
     inputTokens += data?.usage?.prompt_tokens ?? 0;
     outputTokens += data?.usage?.completion_tokens ?? 0;
+    if (typeof data?.usage?.cost === "number") costUsd = (costUsd ?? 0) + data.usage.cost;
 
     const message = data?.choices?.[0]?.message;
     if (!message) throw new LlmError("A IA respondeu num formato inesperado");
 
     const calls = message.tool_calls ?? [];
     if (calls.length === 0) {
-      return { text: (message.content ?? "").trim(), toolsUsed, inputTokens, outputTokens, refused: false };
+      return { text: (message.content ?? "").trim(), toolsUsed, inputTokens, outputTokens, costUsd, refused: false };
     }
 
     // Alguns provedores não mandam id na chamada; o id local só precisa casar
@@ -279,7 +287,7 @@ async function anthropicLoop(
     outputTokens += response.usage.output_tokens;
 
     if (response.stop_reason === "refusal") {
-      return { text: "", toolsUsed, inputTokens, outputTokens, refused: true };
+      return { text: "", toolsUsed, inputTokens, outputTokens, costUsd: null, refused: true };
     }
 
     const calls = response.content.filter(
@@ -291,7 +299,7 @@ async function anthropicLoop(
         .map((block) => block.text)
         .join("\n")
         .trim();
-      return { text, toolsUsed, inputTokens, outputTokens, refused: false };
+      return { text, toolsUsed, inputTokens, outputTokens, costUsd: null, refused: false };
     }
 
     // O conteúdo inteiro volta, não só o texto: a próxima volta precisa dos

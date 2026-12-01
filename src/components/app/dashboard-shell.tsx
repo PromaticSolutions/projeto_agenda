@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BellRing,
+  Bot,
   CalendarDays,
   CalendarRange,
   CircleUserRound,
@@ -51,6 +52,7 @@ const NAV_GROUPS = [
     label: "Automação",
     items: [
       { href: "/app/reminders", label: "Lembretes", icon: BellRing },
+      { href: "/app/ia", label: "Configuração IA", icon: Bot },
       { href: "/app/whatsapp", label: "WhatsApp", icon: MessageCircle },
     ],
   },

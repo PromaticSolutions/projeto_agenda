@@ -87,6 +87,7 @@ const STATUS_FILTER_VALUES: BookingStatusFilter[] = [
   "agendado",
   "em_atendimento",
   "finalizado",
+  "faltou",
   "cancelado",
 ];
 
