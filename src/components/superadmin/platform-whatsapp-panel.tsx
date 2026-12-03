@@ -260,7 +260,7 @@ export function PlatformWhatsAppPanel({ conexao }: { conexao: PlatformWhatsApp }
             Atualizar estado
           </Button>
           {status === "conectado" && (
-            <Button onClick={desconectar} disabled={busy} size="sm" variant="ghost">
+            <Button onClick={desconectar} disabled={busy} size="sm" variant="outline">
               <Unplug className="size-4" />
               Desconectar
             </Button>

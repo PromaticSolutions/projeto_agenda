@@ -40,12 +40,12 @@ export default async function SuporteTicketPage({ params }: TicketPageProps) {
         <ArrowLeft className="size-4" /> Todos os chamados
       </Link>
 
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <p className="text-xs text-muted-foreground">
             #{ticket.number} · {CATEGORY_LABEL[ticket.category]} · aberto em {formatDateLocal(new Date(ticket.created_at))}
           </p>
-          <h1 className="text-xl font-semibold break-words text-foreground">{ticket.subject}</h1>
+          <h1 className="page-title break-words">{ticket.subject}</h1>
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", STATUS_CLASS[ticket.status])}>
               {STATUS_LABEL[ticket.status]}

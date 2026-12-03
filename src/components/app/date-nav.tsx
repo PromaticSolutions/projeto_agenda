@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DatePicker } from "@/components/ui/date-picker";
 
 export function DateNav({
   date,
@@ -23,17 +23,17 @@ export function DateNav({
       <Button variant="outline" size="icon-sm" onClick={() => router.push(`/app?date=${prevDate}`)}>
         <ChevronLeft className="size-4" />
       </Button>
-      <Input
-        type="date"
+      <DatePicker
         value={date}
-        onChange={(e) => e.target.value && router.push(`/app?date=${e.target.value}`)}
-        className="h-8 w-40"
+        onChange={(next) => router.push(`/app?date=${next}`)}
+        className="w-52"
+        align="center"
       />
       <Button variant="outline" size="icon-sm" onClick={() => router.push(`/app?date=${nextDate}`)}>
         <ChevronRight className="size-4" />
       </Button>
       {date !== todayDate && (
-        <Button variant="ghost" size="sm" onClick={() => router.push("/app")}>
+        <Button variant="outline" size="sm" onClick={() => router.push("/app")}>
           Hoje
         </Button>
       )}

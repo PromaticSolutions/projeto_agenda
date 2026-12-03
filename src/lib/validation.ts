@@ -176,12 +176,14 @@ export function validateAttachmentUpload(
  * na pasta do estúdio) — o campo escondido é editável por quem quiser.
  */
 export const serviceAttachmentItemSchema = z.union([
-  z.object({ id: z.string().uuid() }),
+  // `show_public` (0032): a dona marcou a foto para a página de agendamento.
+  z.object({ id: z.string().uuid(), show_public: z.boolean().optional() }),
   z.object({
     storage_path: z.string().min(1).max(300),
     file_name: z.string().trim().min(1).max(200),
     mime_type: z.enum(ALLOWED_ATTACHMENT_MIME_TYPES),
     size_bytes: z.number().int().positive().max(MAX_ATTACHMENT_BYTES),
+    show_public: z.boolean().optional(),
   }),
 ]);
 

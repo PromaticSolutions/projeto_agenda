@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { ImageOff, Loader2, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,6 +25,9 @@ interface ImageUploadFieldProps {
   /** Colar endereço de imagem. O banner ainda aceita; o logo não, porque a
    *  escolha ali virou "marca do sistema ou arquivo meu". */
   allowUrl?: boolean;
+  /** A imagem que vai valer depois de salvar ("" = nenhuma ou a do sistema),
+   *  a cada mudança — para a prévia da página pública acompanhar ao vivo. */
+  onPreviewChange?: (url: string) => void;
 }
 
 /**
@@ -44,6 +47,7 @@ export function ImageUploadField({
   aspect = "square",
   systemDefault,
   allowUrl = true,
+  onPreviewChange,
 }: ImageUploadFieldProps) {
   const [url, setUrl] = useState(defaultValue ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +62,11 @@ export function ImageUploadField({
   );
   const [pending, startTransition] = useTransition();
   const fileRef = useRef<HTMLInputElement>(null);
+
+  const effective = usingSystem ? "" : url;
+  useEffect(() => {
+    onPreviewChange?.(effective);
+  }, [effective, onPreviewChange]);
 
   function handleFile(file: File | undefined) {
     if (!file) return;
@@ -142,7 +151,7 @@ export function ImageUploadField({
             {url && (
               <Button
                 type="button"
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 disabled={pending}
                 onClick={() => {

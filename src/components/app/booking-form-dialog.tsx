@@ -28,6 +28,7 @@ import {
 import { formatTimeLocal } from "@/lib/format";
 import { utcToLocalDate } from "@/lib/availability";
 import type { Booking, Service } from "@/lib/types";
+import { DatePicker } from "@/components/ui/date-picker";
 
 interface BookingFormDialogProps {
   services: Service[];
@@ -92,11 +93,11 @@ export function BookingFormDialog({ services, booking, clientName }: BookingForm
           <div className="grid grid-cols-2 gap-3">
             <div className="flex flex-col gap-2">
               <Label htmlFor="date">Data</Label>
-              <Input
+              <DatePicker
                 id="date"
                 name="date"
-                type="date"
                 required
+                withWeekday={false}
                 defaultValue={utcToLocalDate(bookingStart)}
               />
             </div>

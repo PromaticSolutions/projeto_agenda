@@ -12,9 +12,9 @@ export default async function AtendentesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold text-foreground">Atendentes</h1>
+          <h1 className="page-title">Atendentes</h1>
           <p className="text-sm text-muted-foreground">
             Quem você cadastra aqui já entra vinculada ao seu salão e vê apenas os próprios
             dados.

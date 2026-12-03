@@ -51,7 +51,7 @@ describe("planAttachmentSync", () => {
   it("insere os recém-enviados da pasta do estúdio", () => {
     const fresh = newFile(`${STUDIO}/services/novo.jpg`);
     const plan = planAttachmentSync(STUDIO, existing, [{ id: A1 }, { id: A2 }, fresh]);
-    expect(plan.toInsert).toEqual([fresh]);
+    expect(plan.toInsert).toEqual([{ ...fresh, show_public: false }]);
     expect(plan.toDelete).toEqual([]);
   });
 
@@ -72,7 +72,7 @@ describe("planAttachmentSync", () => {
       repeated,
       newFile(existing[0].storage_path),
     ]);
-    expect(plan.toInsert).toEqual([repeated]);
+    expect(plan.toInsert).toEqual([{ ...repeated, show_public: false }]);
   });
 
   it("lista vazia apaga tudo", () => {
@@ -106,5 +106,39 @@ describe("formatFileSize", () => {
     expect(formatFileSize(512)).toBe("512 B");
     expect(formatFileSize(2048)).toBe("2 KB");
     expect(formatFileSize(1.5 * 1024 * 1024)).toBe("1,5 MB");
+  });
+});
+
+describe("planAttachmentSync — foto na página pública (0032)", () => {
+  const existing = [
+    { id: A1, storage_path: `${STUDIO}/services/a1.jpg`, mime_type: "image/jpeg", show_public: false },
+    { id: A2, storage_path: `${STUDIO}/services/a2.pdf`, mime_type: "application/pdf", show_public: false },
+  ];
+
+  it("liga e desliga a foto que já existia", () => {
+    const plan = planAttachmentSync(STUDIO, existing, [{ id: A1, show_public: true }, { id: A2 }]);
+    expect(plan.toUpdate).toEqual([{ id: A1, show_public: true }]);
+  });
+
+  it("não gera atualização quando nada mudou", () => {
+    const plan = planAttachmentSync(STUDIO, existing, [{ id: A1, show_public: false }, { id: A2 }]);
+    expect(plan.toUpdate).toEqual([]);
+  });
+
+  it("PDF nunca fica público, mesmo pedindo", () => {
+    const plan = planAttachmentSync(STUDIO, existing, [{ id: A1 }, { id: A2, show_public: true }]);
+    expect(plan.toUpdate).toEqual([]);
+    const novo = planAttachmentSync(STUDIO, [], [
+      { storage_path: `${STUDIO}/services/doc.pdf`, file_name: "ficha.pdf", mime_type: "application/pdf", size_bytes: 10, show_public: true },
+    ]);
+    expect(novo.toInsert[0].show_public).toBe(false);
+  });
+
+  it("foto nova entra escondida, a menos que a dona marque", () => {
+    const plan = planAttachmentSync(STUDIO, [], [
+      newFile(`${STUDIO}/services/n1.jpg`),
+      { ...newFile(`${STUDIO}/services/n2.jpg`), show_public: true },
+    ]);
+    expect(plan.toInsert.map((a) => a.show_public)).toEqual([false, true]);
   });
 });

@@ -14,6 +14,7 @@ import {
   type IntegrationResult,
 } from "@/app/superadmin/integracoes/actions";
 import type { AgentProvider } from "@/lib/supabase/types";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 
 /** O que a tela precisa de cada integração — sem a chave. */
 export interface IntegrationSummary {
@@ -29,8 +30,6 @@ export interface IntegrationSummary {
   usedBy: number;
 }
 
-const SELECT_CLASS =
-  "h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
 
 function Feedback({ result }: { result: IntegrationResult | null }) {
   if (!result) return null;
@@ -132,19 +131,15 @@ function AddIntegration() {
         {(showProvider || (apiKey.trim() && !detected)) && (
           <div className="flex flex-col gap-2">
             <Label htmlFor="integration_provider">Provedor</Label>
-            <select
+            <ChoiceSelect
               id="integration_provider"
               value={provider}
-              onChange={(e) => setProvider(e.target.value as "auto" | AgentProvider)}
-              className={SELECT_CLASS}
-            >
-              <option value="auto">Detectar pela chave</option>
-              {AGENT_PROVIDER_ORDER.map((p) => (
-                <option key={p} value={p}>
-                  {AGENT_PROVIDERS[p].label}
-                </option>
-              ))}
-            </select>
+              onValueChange={(v) => setProvider(v as "auto" | AgentProvider)}
+              options={[
+                { value: "auto", label: "Detectar pela chave" },
+                ...AGENT_PROVIDER_ORDER.map((p) => ({ value: p, label: AGENT_PROVIDERS[p].label })),
+              ]}
+            />
           </div>
         )}
 
@@ -212,7 +207,7 @@ function IntegrationRow({ integration }: { integration: IntegrationSummary }) {
                 <Check className="size-4" />
                 <span className="sr-only">Salvar apelido</span>
               </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setRenaming(false)}>
+              <Button type="button" size="sm" variant="outline" onClick={() => setRenaming(false)}>
                 <X className="size-4" />
                 <span className="sr-only">Cancelar</span>
               </Button>
@@ -267,12 +262,12 @@ function IntegrationRow({ integration }: { integration: IntegrationSummary }) {
               >
                 Confirmar exclusão
               </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
+              <Button type="button" size="sm" variant="outline" onClick={() => setConfirmDelete(false)}>
                 Cancelar
               </Button>
             </>
           ) : (
-            <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmDelete(true)}>
+            <Button type="button" size="sm" variant="outline" onClick={() => setConfirmDelete(true)}>
               <Trash2 className="size-4" /> Excluir
             </Button>
           )}

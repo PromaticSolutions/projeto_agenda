@@ -105,7 +105,7 @@ function CampaignRow({ campaign: c }: { campaign: SentCampaign }) {
               <Button size="sm" variant="destructive" onClick={cancel} disabled={pending}>
                 {pending && <Loader2 className="size-3.5 animate-spin" />} Parar
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => setConfirm(false)} disabled={pending}>
+              <Button size="sm" variant="outline" onClick={() => setConfirm(false)} disabled={pending}>
                 Não
               </Button>
             </div>

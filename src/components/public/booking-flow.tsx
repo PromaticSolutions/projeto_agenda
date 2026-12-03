@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   CalendarDays,
   CalendarPlus,
+  Check,
   CheckCircle2,
   ChevronRight,
   Clock,
@@ -14,6 +15,7 @@ import {
   Search,
 } from "lucide-react";
 import { Calendar } from "@/components/ui/calendar";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -99,11 +101,14 @@ export function BookingFlow({
   studio,
   services,
   nextSlots,
+  servicePhotos = {},
 }: {
   studio: Studio;
   services: Service[];
   /** Primeiro horário livre de cada serviço, calculado no servidor. */
   nextSlots: Record<string, string | null>;
+  /** Fotos que a dona marcou para a página (0032), por serviço. */
+  servicePhotos?: Record<string, string[]>;
 }) {
   const [step, setStep] = useState<Step>("service");
   const [service, setService] = useState<Service | null>(null);
@@ -292,9 +297,9 @@ export function BookingFlow({
   return (
     <div
       ref={topRef}
-      className="mx-auto grid w-full max-w-5xl scroll-mt-4 gap-8 px-4 lg:grid-cols-[minmax(0,1fr)_300px]"
+      className="mx-auto grid w-full max-w-5xl scroll-mt-4 items-start gap-6 px-4 lg:grid-cols-[minmax(0,1fr)_320px]"
     >
-      <section className="min-w-0">
+      <section className="panel panel-soft min-w-0 p-5 sm:p-7">
         <StepHeader
           step={step as Exclude<Step, "success">}
           onBack={
@@ -326,7 +331,7 @@ export function BookingFlow({
                 Nenhum serviço com esse nome.
               </p>
             ) : (
-              <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+              <ul className="flex flex-col gap-2.5">
                 {visibleServices.map((svc) => {
                   const next = nextSlots[svc.id];
                   return (
@@ -334,34 +339,52 @@ export function BookingFlow({
                       <button
                         type="button"
                         onClick={() => chooseService(svc)}
-                        className="flex w-full items-center gap-4 px-4 py-4 text-left transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
+                        className="group relative flex w-full items-center gap-4 overflow-hidden rounded-xl border border-border bg-card py-4 pr-4 pl-5 text-left shadow-[0_1px_2px_rgb(74_44_60/0.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-[color-mix(in_srgb,var(--brand)_45%,transparent)] hover:shadow-[var(--shadow-lift)] focus-visible:border-[var(--brand)] focus-visible:outline-none motion-reduce:hover:translate-y-0"
                       >
+                        {/* Faixa na cor do serviço, no lugar do pontinho. */}
                         <span
-                          className="size-2.5 shrink-0 rounded-full"
+                          className="absolute inset-y-0 left-0 w-1"
                           style={{ backgroundColor: svc.color }}
                           aria-hidden
                         />
+                        {servicePhotos[svc.id]?.[0] && (
+                          <span className="relative size-14 shrink-0 overflow-hidden rounded-lg bg-muted ring-1 ring-border">
+                            {/* eslint-disable-next-line @next/next/no-img-element -- URL assinada, com validade. */}
+                            <img src={servicePhotos[svc.id][0]} alt="" loading="lazy" className="size-full object-cover" />
+                            {servicePhotos[svc.id].length > 1 && (
+                              <span className="absolute right-0.5 bottom-0.5 rounded bg-black/60 px-1 text-[10px] font-semibold text-white">
+                                +{servicePhotos[svc.id].length - 1}
+                              </span>
+                            )}
+                          </span>
+                        )}
                         <span className="min-w-0 flex-1">
-                          <span className="block font-medium text-foreground">{svc.name}</span>
-                          <span className="mt-0.5 flex flex-col gap-0.5 text-sm text-muted-foreground sm:flex-row sm:items-center sm:gap-2">
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="size-3.5" aria-hidden />
+                          <span className="block font-semibold text-foreground">{svc.name}</span>
+                          <span className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="inline-flex items-center gap-1 rounded-md bg-muted px-2 py-0.5 font-medium text-muted-foreground">
+                              <Clock className="size-3" aria-hidden />
                               {formatDurationMin(svc.duration_min)}
                             </span>
-                            <span aria-hidden className="hidden sm:inline">
-                              ·
-                            </span>
                             {next ? (
-                              <span className="text-foreground/80">Próximo: {relativeSlotLabel(next)}</span>
+                              <span className="inline-flex items-center gap-1 rounded-md bg-[color-mix(in_srgb,var(--brand)_10%,transparent)] px-2 py-0.5 font-medium text-foreground">
+                                <span className="size-1.5 rounded-full bg-[var(--brand)]" aria-hidden />
+                                Próximo: {relativeSlotLabel(next)}
+                              </span>
                             ) : (
-                              <span>sem horário nos próximos dias</span>
+                              <span className="rounded-md bg-muted px-2 py-0.5 text-muted-foreground">
+                                sem horário nos próximos dias
+                              </span>
                             )}
                           </span>
                         </span>
-                        <span className="shrink-0 font-semibold tabular-nums text-foreground">
-                          {formatPriceCents(svc.price_cents)}
+                        <span className="shrink-0 text-right">
+                          <span className="block text-base font-bold tabular-nums text-foreground">
+                            {formatPriceCents(svc.price_cents)}
+                          </span>
                         </span>
-                        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground transition-colors group-hover:bg-[var(--brand)] group-hover:text-[var(--brand-fg)]">
+                          <ChevronRight className="size-4" aria-hidden />
+                        </span>
                       </button>
                     </li>
                   );
@@ -374,6 +397,9 @@ export function BookingFlow({
         {step === "datetime" && service && (
           <div className="flex flex-col gap-6">
             <ServiceRecap service={service} onChange={() => setStep("service")} className="lg:hidden" />
+            {(servicePhotos[service.id]?.length ?? 0) > 0 && (
+              <ServiceGallery name={service.name} photos={servicePhotos[service.id]} />
+            )}
 
             {formError && (
               <p className="rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
@@ -557,8 +583,9 @@ export function BookingFlow({
       </section>
 
       <aside className="hidden lg:block">
-        <div className="sticky top-6 flex flex-col gap-4 rounded-xl border border-border p-5">
-          <p className="text-sm font-semibold text-foreground">Seu agendamento</p>
+        <div className="panel panel-soft sticky top-6 flex flex-col overflow-hidden">
+          <p className="bg-[var(--brand)] px-5 py-3.5 text-sm font-semibold text-[var(--brand-fg)]">Seu agendamento</p>
+          <div className="flex flex-col gap-4 p-5">
           <dl className="flex flex-col gap-3 text-sm">
             <SummaryItem label="Serviço" value={service?.name ?? null} />
             <SummaryItem
@@ -582,11 +609,12 @@ export function BookingFlow({
           </dl>
           <div className="flex items-baseline justify-between border-t border-border pt-4">
             <span className="text-sm text-muted-foreground">Total</span>
-            <span className="text-lg font-semibold tabular-nums text-foreground">
+            <span className="text-2xl font-bold tracking-[-0.02em] tabular-nums text-foreground">
               {service ? formatPriceCents(service.price_cents) : "—"}
             </span>
           </div>
-          <p className="text-xs text-muted-foreground">O pagamento é feito no estúdio.</p>
+          <p className="text-xs text-muted-foreground">O pagamento é feito no salão, no dia.</p>
+          </div>
         </div>
       </aside>
     </div>
@@ -601,37 +629,121 @@ const STEP_TITLES: Record<Exclude<Step, "success">, string> = {
   details: "Seus dados",
 };
 
+const STEP_LABELS = ["Serviço", "Dia e horário", "Seus dados"];
+
+/**
+ * Passo a passo numerado: bolinha preenchida na cor do salão no passo atual,
+ * check nos que já foram, e a linha entre eles enchendo conforme avança.
+ */
 function StepHeader({ step, onBack }: { step: Exclude<Step, "success">; onBack?: () => void }) {
   const current = STEP_NUMBER[step];
   return (
-    <div className="mb-6 flex flex-col gap-4">
+    <div className="mb-7 flex flex-col gap-5">
+      <ol className="flex items-center" aria-label={`Passo ${current} de 3`}>
+        {STEP_LABELS.map((label, i) => {
+          const n = i + 1;
+          const done = n < current;
+          const active = n === current;
+          return (
+            <li key={label} className={cn("flex items-center", i < 2 && "flex-1")}>
+              <span className="flex items-center gap-2">
+                <span
+                  className={cn(
+                    "flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-bold transition-colors duration-300",
+                    active && "bg-[var(--brand)] text-[var(--brand-fg)] shadow-[0_4px_12px_-4px_var(--brand)]",
+                    done && "bg-[color-mix(in_srgb,var(--brand)_14%,transparent)] text-foreground",
+                    !active && !done && "border border-border bg-card text-muted-foreground"
+                  )}
+                  aria-current={active ? "step" : undefined}
+                >
+                  {done ? <Check className="size-3.5" aria-hidden /> : n}
+                </span>
+                <span
+                  className={cn(
+                    "hidden text-sm sm:inline",
+                    active ? "font-semibold text-foreground" : "text-muted-foreground"
+                  )}
+                >
+                  {label}
+                </span>
+              </span>
+              {i < 2 && (
+                <span
+                  aria-hidden
+                  className={cn(
+                    "mx-3 h-px flex-1 transition-colors duration-300",
+                    done ? "bg-[var(--brand)]" : "bg-border"
+                  )}
+                />
+              )}
+            </li>
+          );
+        })}
+      </ol>
+
       <div className="flex items-center gap-3">
         {onBack && (
           <button
             type="button"
             onClick={onBack}
             aria-label="Voltar"
-            className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border text-foreground transition-colors hover:bg-muted"
+            className="flex size-9 shrink-0 items-center justify-center rounded-lg border border-border bg-card text-foreground shadow-[0_1px_1px_rgb(74_44_60/0.04)] transition-colors hover:bg-muted"
           >
             <ArrowLeft className="size-4" />
           </button>
         )}
         <div>
           <p className="text-xs font-medium text-muted-foreground">Passo {current} de 3</p>
-          <h2 className="text-lg font-semibold text-foreground sm:text-xl">{STEP_TITLES[step]}</h2>
+          <h2 className="text-xl font-bold tracking-[-0.01em] text-foreground sm:text-2xl">{STEP_TITLES[step]}</h2>
         </div>
       </div>
-      <div className="grid grid-cols-3 gap-1.5" aria-hidden>
-        {[1, 2, 3].map((n) => (
-          <span
-            key={n}
-            className={cn(
-              "h-1 rounded-full transition-colors duration-300",
-              n <= current ? "bg-[var(--brand)]" : "bg-border"
-            )}
-          />
+    </div>
+  );
+}
+
+/** Fotos do procedimento: faixa de miniaturas que abre a foto grande. */
+function ServiceGallery({ name, photos }: { name: string; photos: string[] }) {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm font-semibold text-foreground">Fotos do procedimento</p>
+      <ul className="flex gap-2 overflow-x-auto pb-1">
+        {photos.map((url, i) => (
+          <li key={url} className="shrink-0">
+            <button
+              type="button"
+              onClick={() => setOpen(i)}
+              className="block size-24 overflow-hidden rounded-xl ring-1 ring-border transition-transform hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:outline-none sm:size-28"
+              aria-label={`Ver foto ${i + 1} de ${name}`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- URL assinada, com validade. */}
+              <img src={url} alt="" loading="lazy" className="size-full object-cover" />
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
+      <Dialog open={open !== null} onOpenChange={(v) => !v && setOpen(null)}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] gap-3 p-3 sm:max-w-2xl">
+          <DialogTitle className="px-1 text-sm">{name}</DialogTitle>
+          {open !== null && (
+            // eslint-disable-next-line @next/next/no-img-element -- idem.
+            <img src={photos[open]} alt={`Foto ${open + 1} de ${name}`} className="max-h-[calc(100dvh-9rem)] w-full rounded-lg object-contain" />
+          )}
+          {photos.length > 1 && (
+            <div className="flex items-center justify-between px-1 text-xs text-muted-foreground">
+              <button type="button" onClick={() => setOpen((i) => (i! - 1 + photos.length) % photos.length)} className="rounded-md border border-border bg-card px-2.5 py-1 font-medium text-foreground hover:bg-muted">
+                Anterior
+              </button>
+              <span>
+                {(open ?? 0) + 1} de {photos.length}
+              </span>
+              <button type="button" onClick={() => setOpen((i) => (i! + 1) % photos.length)} className="rounded-md border border-border bg-card px-2.5 py-1 font-medium text-foreground hover:bg-muted">
+                Próxima
+              </button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

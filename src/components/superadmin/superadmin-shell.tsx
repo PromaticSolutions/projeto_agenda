@@ -62,12 +62,12 @@ export function SuperAdminShell({
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-background md:flex-row">
-      <aside className="flex shrink-0 flex-col gap-6 border-b border-border bg-card px-4 py-4 md:w-60 md:border-b-0 md:border-r md:py-5">
-        <div className="flex items-center gap-2.5">
+      <aside className="flex shrink-0 flex-col gap-5 bg-sidebar px-3 py-4 text-sidebar-foreground md:sticky md:top-0 md:h-screen md:w-60 md:gap-6 md:overflow-y-auto md:py-5">
+        <div className="flex items-center gap-2.5 px-2">
           <SystemLogo className="size-9" size={80} />
           <div className="min-w-0">
-            <p className="truncate font-medium text-foreground">Timely Admin</p>
-            <p className="truncate text-xs text-muted-foreground">Painel da plataforma</p>
+            <p className="truncate text-[0.9375rem] font-semibold text-white">Timely Admin</p>
+            <p className="truncate text-xs text-sidebar-foreground">Painel da plataforma</p>
           </div>
         </div>
 
@@ -81,13 +81,13 @@ export function SuperAdminShell({
                 href={item.href}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "flex items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 py-2 text-sm transition-colors",
+                  "relative flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/40",
                   active
-                    ? "bg-primary font-medium text-primary-foreground"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    ? "bg-sidebar-accent font-semibold text-white before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-sidebar-primary"
+                    : "text-sidebar-foreground hover:bg-white/5 hover:text-white"
                 )}
               >
-                <Icon className="size-4 shrink-0" />
+                <Icon className={cn("size-4 shrink-0", active ? "text-white" : "text-white/60")} />
                 {item.label}
               </Link>
             );
@@ -95,12 +95,12 @@ export function SuperAdminShell({
         </nav>
 
         {/* Lembrete permanente de escopo: quem está aqui lê dado de cliente. */}
-        <div className="mt-auto hidden flex-col gap-1.5 rounded-md border border-border p-3 md:flex">
-          <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-            <ShieldCheck className="size-3.5 text-primary" />
+        <div className="mt-auto hidden flex-col gap-1.5 rounded-xl bg-white/5 p-3 md:flex">
+          <p className="flex items-center gap-1.5 text-xs font-medium text-white">
+            <ShieldCheck className="size-3.5 text-white/70" />
             Acesso de plataforma
           </p>
-          <p className="text-xs leading-snug text-muted-foreground">
+          <p className="text-xs leading-snug text-white/55">
             Estes números atravessam todos os estúdios. Trate como dado de cliente.
           </p>
         </div>
@@ -117,7 +117,7 @@ export function SuperAdminShell({
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
+        <main className="flex-1 px-4 py-6 md:px-10 md:py-9">{children}</main>
       </div>
     </div>
   );

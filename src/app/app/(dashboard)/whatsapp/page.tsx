@@ -47,8 +47,8 @@ export default async function WhatsAppPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <header className="space-y-1 border-b border-border pb-5">
-        <h1 className="text-xl font-semibold text-foreground">WhatsApp</h1>
+      <header className="space-y-1">
+        <h1 className="page-title">WhatsApp</h1>
         <p className="text-sm text-muted-foreground">
           Número conectado ao estúdio para os lembretes e para o envio manual.
         </p>
@@ -93,8 +93,8 @@ export default async function WhatsAppPage() {
 function UnderConstruction() {
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <header className="space-y-1 border-b border-border pb-5">
-        <h1 className="text-xl font-semibold text-foreground">WhatsApp</h1>
+      <header className="space-y-1">
+        <h1 className="page-title">WhatsApp</h1>
         <p className="text-sm text-muted-foreground">
           Envio automático de mensagens para as suas clientes.
         </p>

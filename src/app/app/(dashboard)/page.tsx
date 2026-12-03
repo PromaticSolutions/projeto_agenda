@@ -126,9 +126,9 @@ export default async function DashboardHomePage({ searchParams }: DashboardHomeP
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold text-foreground">
+          <h1 className="page-title">
             {query ? "Busca" : "Painel do dia"}
           </h1>
           <p className="text-sm text-muted-foreground">
@@ -175,7 +175,7 @@ export default async function DashboardHomePage({ searchParams }: DashboardHomeP
           Buscar
         </Button>
         {query && (
-          <Button variant="ghost" size="sm" render={<Link href="/app" />}>
+          <Button variant="outline" size="sm" render={<Link href="/app" />}>
             <X className="size-4" /> Limpar
           </Button>
         )}

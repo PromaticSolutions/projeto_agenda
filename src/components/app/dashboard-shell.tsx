@@ -70,6 +70,12 @@ const NAV_GROUPS = [
   },
 ] as const;
 
+/** "Bella Studio" → "BS". Para o círculo do salão no pé do menu. */
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? "") + (parts[1]?.[0] ?? parts[0]?.[1] ?? "")).toUpperCase();
+}
+
 function isActive(pathname: string, href: string): boolean {
   return pathname === href || (href !== "/app" && pathname.startsWith(`${href}/`));
 }
@@ -89,28 +95,26 @@ export function DashboardShell({
 
   return (
     <div className="flex min-h-screen w-full flex-col bg-background md:flex-row">
-      <aside className="flex shrink-0 flex-col gap-6 border-b border-border bg-card px-4 py-4 md:w-64 md:border-b-0 md:border-r md:px-4 md:py-5">
-        <div className="flex items-center gap-2.5">
-          {/* Marca do produto, igual para todo estúdio. Antes era a inicial do
-              nome sobre a cor da marca do dono — o que fazia o painel parecer
-              um app diferente a cada cliente. A identidade de cada estúdio
-              continua onde ela importa: na página pública e no nome aqui do
-              lado. */}
+      {/* Menu lateral escuro, no plum da marca (tokens --sidebar*). Fica
+          fixo enquanto a página rola: com a lista de telas sempre à vista, o
+          painel se navega como um app, não como um site. */}
+      <aside className="flex shrink-0 flex-col gap-5 bg-sidebar px-3 py-4 text-sidebar-foreground md:sticky md:top-0 md:h-screen md:w-64 md:overflow-y-auto md:px-3 md:py-5">
+        <div className="flex items-center gap-2.5 px-2">
+          {/* Marca do produto, igual para todo estúdio. A identidade de cada
+              salão continua onde ela importa: na página pública. */}
           <SystemLogo className="size-9" size={80} />
           <div className="min-w-0">
-            <p className="truncate font-medium text-foreground">{studio.name}</p>
-            <p className="truncate text-xs text-muted-foreground">/{studio.slug}</p>
+            <p className="truncate text-[0.9375rem] font-semibold text-white">Timely</p>
+            <p className="truncate text-xs text-sidebar-foreground">Painel do salão</p>
           </div>
         </div>
 
-        <nav className="flex flex-row gap-1 overflow-x-auto md:flex-col md:gap-5 md:overflow-visible">
+        <nav className="flex flex-row gap-1 overflow-x-auto md:flex-col md:gap-4 md:overflow-visible">
           {NAV_GROUPS.map((group) => (
             <div key={group.label} className="flex flex-row gap-1 md:flex-col md:gap-0.5">
               {/* Rótulo do grupo só no layout vertical: na barra horizontal do
                   celular ele viraria ruído entre os ícones. */}
-              <p className="section-label hidden px-2 pb-1 text-muted-foreground md:block">
-                {group.label}
-              </p>
+              <p className="hidden px-3 pb-1.5 text-xs font-medium text-white/45 md:block">{group.label}</p>
 
               {group.items.map((item) => {
                 const active = isActive(pathname, item.href);
@@ -121,13 +125,20 @@ export function DashboardShell({
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     className={cn(
-                      "flex items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 py-2 text-sm transition-colors",
+                      "relative flex items-center gap-3 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-white/40",
                       active
-                        ? "bg-primary font-medium text-primary-foreground"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                        ? "bg-sidebar-accent font-semibold text-white"
+                        : "text-sidebar-foreground hover:bg-white/5 hover:text-white"
                     )}
                   >
-                    <Icon className="size-4 shrink-0" />
+                    {/* Barra de destaque do item atual, no magenta da marca. */}
+                    {active && (
+                      <span
+                        aria-hidden
+                        className="absolute top-1.5 bottom-1.5 left-0 w-[3px] rounded-full bg-sidebar-primary"
+                      />
+                    )}
+                    <Icon className={cn("size-4 shrink-0", active ? "text-white" : "text-white/60")} />
                     {item.label}
                   </Link>
                 );
@@ -136,9 +147,33 @@ export function DashboardShell({
           ))}
         </nav>
 
-        <div className="mt-auto hidden flex-col gap-2 rounded-md border border-border p-3 md:flex">
-          <p className="section-label text-muted-foreground">Link público</p>
-          <CopyLinkButton url={publicUrl} />
+        <div className="mt-auto hidden flex-col gap-3 md:flex">
+          {/* Uma linha só: o endereço e o botão de copiar lado a lado, para o
+              rodapé do menu caber inteiro mesmo em tela de notebook. */}
+          <div className="flex items-center gap-2 rounded-xl bg-white/5 py-2 pr-2 pl-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-[0.6875rem] font-medium text-white/50">Seu link de agendamento</p>
+              <p className="truncate text-xs text-white/85" title={publicUrl}>
+                {publicUrl.replace(/^https?:\/\//, "")}
+              </p>
+            </div>
+            <CopyLinkButton
+              url={publicUrl}
+              compact
+              className="border-white/15 bg-white/10 text-white shadow-none hover:bg-white/15 hover:text-white"
+            />
+          </div>
+
+          <div className="flex items-center gap-2.5 border-t border-sidebar-border px-1 pt-3">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-white">
+              {initials(studio.name)}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-white">{studio.name}</p>
+              <p className="truncate text-xs text-white/50">/{studio.slug}</p>
+            </div>
+            <SignOutButton className="h-8 border border-white/15 bg-white/5 px-2.5 text-white/85 hover:bg-white/10 hover:text-white" />
+          </div>
         </div>
       </aside>
 
@@ -152,7 +187,7 @@ export function DashboardShell({
               <CopyLinkButton url={publicUrl} />
             </div>
             <ThemeToggle />
-            <SignOutButton />
+            <SignOutButton className="md:hidden" />
           </div>
         </header>
 
@@ -175,7 +210,7 @@ export function DashboardShell({
           </div>
         )}
 
-        <main className="flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
+        <main className="flex-1 px-4 py-6 md:px-10 md:py-9">{children}</main>
       </div>
     </div>
   );

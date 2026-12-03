@@ -57,9 +57,9 @@ export default async function LapsedClientsPage({ searchParams }: LapsedPageProp
         <ArrowLeft className="size-4" /> Voltar para clientes
       </Link>
 
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold text-foreground">Clientes sumidas</h1>
+          <h1 className="page-title">Clientes sumidas</h1>
           <p className="max-w-xl text-sm text-muted-foreground">
             Já vieram, não voltam há mais de {days} dias e não têm nada marcado. Uma mensagem
             com o seu link costuma bastar.

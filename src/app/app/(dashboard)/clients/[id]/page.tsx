@@ -36,8 +36,8 @@ export default async function ClientDetailPage({ params }: ClientDetailPageProps
         <ArrowLeft className="size-4" /> Voltar para clientes
       </Link>
 
-      <header className="space-y-1 border-b border-border pb-5">
-        <h1 className="text-xl font-semibold text-foreground">{client.name}</h1>
+      <header className="space-y-1">
+        <h1 className="page-title">{client.name}</h1>
         <p className="text-sm text-muted-foreground">{formatPhoneDisplay(client.phone)}</p>
         {(stats.visitCount > 0 || stats.noShowCount > 0) && (
           <p className="text-sm text-muted-foreground">

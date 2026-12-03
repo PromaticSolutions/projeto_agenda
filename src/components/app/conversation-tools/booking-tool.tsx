@@ -31,6 +31,7 @@ import { buildBookingConfirmation } from "@/lib/conversation-messages";
 import { useChatDraft } from "@/lib/chat-drafts";
 import { formatDurationMin, formatPriceCents, formatTimeLocal } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { DatePicker } from "@/components/ui/date-picker";
 
 /**
  * Criar agendamento sem sair da conversa.
@@ -261,15 +262,11 @@ function BookingForm({ tools }: { tools: ConversationTools }) {
             );
           })}
         </div>
-        <input
-          type="date"
-          aria-label="Outra data"
+        <DatePicker
           min={today}
           value={date}
-          onChange={(event) =>
-            event.target.value && setDraft((d) => ({ ...d, date: event.target.value, start: null }))
-          }
-          className={cn(FIELD_CLASS, "tabular-nums")}
+          placeholder="Outra data"
+          onChange={(next) => setDraft((d) => ({ ...d, date: next, start: null }))}
         />
       </div>
 

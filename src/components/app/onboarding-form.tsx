@@ -141,7 +141,7 @@ export function OnboardingForm() {
 
           <div className="flex items-center justify-between gap-3 pt-2">
             {step > 0 ? (
-              <Button type="button" variant="ghost" onClick={goBack}>
+              <Button type="button" variant="outline" onClick={goBack}>
                 Voltar
               </Button>
             ) : (

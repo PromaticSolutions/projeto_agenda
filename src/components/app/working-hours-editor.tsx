@@ -219,7 +219,7 @@ export function WorkingHoursEditor({ workingHours }: { workingHours: WorkingHour
               )}
             </p>
             <div className="flex gap-2">
-              <Button type="button" variant="ghost" onClick={() => setWeek(initial)} disabled={saving}>
+              <Button type="button" variant="outline" onClick={() => setWeek(initial)} disabled={saving}>
                 Descartar
               </Button>
               <Button type="button" onClick={save} disabled={saving || hasErrors}>

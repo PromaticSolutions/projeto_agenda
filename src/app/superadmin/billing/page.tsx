@@ -87,8 +87,8 @@ export default async function SuperAdminBillingPage({ searchParams }: BillingPag
 
 function BillingHeader() {
   return (
-    <header className="space-y-1 border-b border-border pb-5">
-      <h1 className="text-xl font-semibold text-foreground">Faturamento</h1>
+    <header className="space-y-1">
+      <h1 className="page-title">Faturamento</h1>
       <p className="text-sm text-muted-foreground">
         O que os estúdios pagam pela Timely — no total ou cliente a cliente.
       </p>

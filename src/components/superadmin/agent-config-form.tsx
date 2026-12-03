@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 import { AGENT_PROVIDERS, AGENT_TONES, canTranscribe } from "@/lib/agent/providers";
 import { formatUsd, perMillion } from "@/lib/agent/cost";
 import {
@@ -45,8 +46,6 @@ export interface AgentFormInitial {
   maxRepliesPerDay: number;
 }
 
-const SELECT_CLASS =
-  "h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
 
 type Feedback = { ok: boolean; text: string } | null;
 
@@ -189,22 +188,18 @@ export function AgentConfigForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
             <Label htmlFor="integration">Integração</Label>
-            <select
+            <ChoiceSelect
               id="integration"
               value={integrationId}
-              onChange={(e) => changeIntegration(e.target.value)}
-              className={SELECT_CLASS}
-            >
-              <option value="">
-                Padrão do sistema
-                {systemDefault ? ` — ${systemDefault.model}` : " (ainda não definido)"}
-              </option>
-              {integrations.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {integrationLabel(i)}
-                </option>
-              ))}
-            </select>
+              onValueChange={changeIntegration}
+              options={[
+                {
+                  value: "",
+                  label: `Padrão do sistema${systemDefault ? ` — ${systemDefault.model}` : " (ainda não definido)"}`,
+                },
+                ...integrations.map((i) => ({ value: i.id, label: integrationLabel(i) })),
+              ]}
+            />
             {integration ? (
               <p className="text-xs text-muted-foreground">{AGENT_PROVIDERS[integration.provider].note}</p>
             ) : (
@@ -232,15 +227,18 @@ export function AgentConfigForm({
                 </label>
               )}
             </div>
-            <select id="model" value={model} onChange={(e) => setModel(e.target.value)} className={SELECT_CLASS}>
-              {!selectedModel && <option value={model}>{model || "Escolha…"}</option>}
-              {visibleModels.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.name !== m.id ? `${m.name} (${m.id})` : m.id}
-                  {priceHint(m)}
-                </option>
-              ))}
-            </select>
+            <ChoiceSelect
+              id="model"
+              value={model}
+              onValueChange={setModel}
+              options={[
+                ...(!selectedModel && model ? [{ value: model, label: model }] : []),
+                ...visibleModels.map((m) => ({
+                  value: m.id,
+                  label: `${m.name !== m.id ? `${m.name} (${m.id})` : m.id}${priceHint(m)}`,
+                })),
+              ]}
+            />
             <p className="text-xs text-muted-foreground">
               {chatModels.length} modelos nesta integração. Preço por 1 milhão de tokens (entrada / saída).
             </p>
@@ -280,19 +278,15 @@ export function AgentConfigForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="flex flex-col gap-2">
             <Label htmlFor="transcription_integration">Transcrição</Label>
-            <select
+            <ChoiceSelect
               id="transcription_integration"
               value={transcriptionIntegrationId}
-              onChange={(e) => changeAudioIntegration(e.target.value)}
-              className={SELECT_CLASS}
-            >
-              <option value="">Desligada — pede para a cliente escrever</option>
-              {audioIntegrations.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {integrationLabel(i)}
-                </option>
-              ))}
-            </select>
+              onValueChange={changeAudioIntegration}
+              options={[
+                { value: "", label: "Desligada — pede para a cliente escrever" },
+                ...audioIntegrations.map((i) => ({ value: i.id, label: integrationLabel(i) })),
+              ]}
+            />
             {audioIntegrations.length === 0 && (
               <p className="text-xs text-muted-foreground">
                 Nenhuma integração do Groq ou da OpenAI cadastrada ainda.
@@ -304,18 +298,12 @@ export function AgentConfigForm({
             <div className="flex flex-col gap-2">
               <Label htmlFor="transcription_model">Modelo de transcrição</Label>
               {audioModels.length > 0 ? (
-                <select
+                <ChoiceSelect
                   id="transcription_model"
                   value={transcriptionModel}
-                  onChange={(e) => setTranscriptionModel(e.target.value)}
-                  className={SELECT_CLASS}
-                >
-                  {audioModels.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.id}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={setTranscriptionModel}
+                  options={audioModels.map((m) => ({ value: m.id, label: m.id }))}
+                />
               ) : (
                 <Input
                   id="transcription_model"
@@ -352,18 +340,12 @@ export function AgentConfigForm({
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="tone">Tom de voz</Label>
-            <select
+            <ChoiceSelect
               id="tone"
               value={tone}
-              onChange={(e) => setTone(e.target.value as AgentTone)}
-              className={SELECT_CLASS}
-            >
-              {(Object.keys(AGENT_TONES) as AgentTone[]).map((t) => (
-                <option key={t} value={t}>
-                  {AGENT_TONES[t].label}
-                </option>
-              ))}
-            </select>
+              onValueChange={(v) => setTone(v as AgentTone)}
+              options={(Object.keys(AGENT_TONES) as AgentTone[]).map((t) => ({ value: t, label: AGENT_TONES[t].label }))}
+            />
           </div>
 
           <div className="flex flex-col gap-2 sm:col-span-2">

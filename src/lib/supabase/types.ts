@@ -222,6 +222,8 @@ export interface Database {
           file_name: string;
           mime_type: string;
           size_bytes: number;
+          /** 0032 — a dona marcou para aparecer na página pública. */
+          show_public: boolean;
           created_at: string;
         };
         Insert: {
@@ -232,6 +234,7 @@ export interface Database {
           file_name: string;
           mime_type: string;
           size_bytes: number;
+          show_public?: boolean;
           created_at?: string;
         };
         Update: Partial<Database["public"]["Tables"]["service_attachments"]["Insert"]>;

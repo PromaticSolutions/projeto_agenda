@@ -8,7 +8,7 @@ export function ConversationsHeader({ hasConversations }: { hasConversations: bo
   return (
     <header className="flex flex-wrap items-start justify-between gap-3">
       <div className="space-y-1">
-        <h1 className="text-xl font-semibold text-foreground">Conversas</h1>
+        <h1 className="page-title">Conversas</h1>
         <p className="text-sm text-muted-foreground">
           As mensagens do WhatsApp do estúdio, de clientes cadastradas ou não.
         </p>

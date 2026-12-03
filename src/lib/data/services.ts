@@ -1,5 +1,6 @@
 import "server-only";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { isMissingColumnError } from "@/lib/supabase/errors";
 import { createServiceRoleSupabaseClient } from "@/lib/supabase/service";
 import { isSupabaseConfigured } from "@/lib/supabase/env";
 import {
@@ -58,18 +59,26 @@ export async function listMyServicesWithAttachments(
   }
 
   const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase
+  const columns = "id, service_id, storage_path, file_name, mime_type, size_bytes";
+  let result = await supabase
     .from("service_attachments")
-    .select("id, service_id, storage_path, file_name, mime_type, size_bytes")
+    .select(`${columns}, show_public`)
     .eq("studio_id", studioId)
     .order("created_at");
+  // Antes da 0032 a coluna não existe: todo anexo é interno.
+  if (result.error && isMissingColumnError(result.error)) {
+    const legacy = await supabase.from("service_attachments").select(columns).eq("studio_id", studioId).order("created_at");
+    result = { ...legacy, data: legacy.data?.map((a) => ({ ...a, show_public: false })) ?? null } as typeof result;
+  }
+  const { data, error } = result;
   if (error) throw error;
+  const rows = data ?? [];
 
-  const urls = await signAttachmentUrls(data.map((a) => a.storage_path));
+  const urls = await signAttachmentUrls(rows.map((a) => a.storage_path));
   const byService = new Map<string, ServiceWithAttachments["attachments"]>();
-  data.forEach(({ service_id, ...attachment }, i) => {
+  rows.forEach(({ service_id, ...attachment }, i) => {
     const list = byService.get(service_id) ?? [];
-    list.push({ ...attachment, url: urls[i] });
+    list.push({ ...attachment, show_public: Boolean(attachment.show_public), url: urls[i] });
     byService.set(service_id, list);
   });
 
@@ -88,20 +97,47 @@ export async function syncServiceAttachments(
   if (!isSupabaseConfigured) return;
 
   const supabase = await createServerSupabaseClient();
-  const { data: existing, error } = await supabase
+  let hasPublicColumn = true;
+  let existingResult = await supabase
     .from("service_attachments")
-    .select("id, storage_path")
+    .select("id, storage_path, mime_type, show_public")
     .eq("service_id", serviceId)
     .eq("studio_id", studioId);
+  if (existingResult.error && isMissingColumnError(existingResult.error)) {
+    // Antes da 0032: segue sem a marcação de foto pública.
+    hasPublicColumn = false;
+    existingResult = (await supabase
+      .from("service_attachments")
+      .select("id, storage_path, mime_type")
+      .eq("service_id", serviceId)
+      .eq("studio_id", studioId)) as typeof existingResult;
+  }
+  const { data: existing, error } = existingResult;
   if (error) throw error;
 
-  const plan = planAttachmentSync(studioId, existing, desired);
+  const plan = planAttachmentSync(studioId, existing ?? [], desired);
 
   if (plan.toInsert.length > 0) {
     const { error: insertError } = await supabase.from("service_attachments").insert(
-      plan.toInsert.map((a) => ({ ...a, studio_id: studioId, service_id: serviceId }))
+      plan.toInsert.map(({ show_public, ...a }) => ({
+        ...a,
+        ...(hasPublicColumn ? { show_public } : {}),
+        studio_id: studioId,
+        service_id: serviceId,
+      }))
     );
     if (insertError) throw insertError;
+  }
+
+  if (hasPublicColumn) {
+    for (const change of plan.toUpdate) {
+      const { error: updateError } = await supabase
+        .from("service_attachments")
+        .update({ show_public: change.show_public })
+        .eq("id", change.id)
+        .eq("studio_id", studioId);
+      if (updateError) throw updateError;
+    }
   }
 
   if (plan.toDelete.length > 0) {
@@ -267,4 +303,33 @@ export async function listServiceCatalog(
       .range(from, to)
   );
   return new Map(rows.map((row) => [row.id, { name: row.name, priceCents: row.price_cents }]));
+}
+
+/**
+ * As fotos que a dona marcou para a página de agendamento (0032), por
+ * serviço, já com URL assinada. Só imagem, só marcada, no máximo 8 por
+ * serviço. Antes da 0032 (ou sem foto marcada): mapa vazio.
+ */
+export async function listPublicServicePhotos(studioId: string): Promise<Record<string, string[]>> {
+  if (!isSupabaseConfigured) return {};
+  const supabase = createServiceRoleSupabaseClient();
+  const { data, error } = await supabase
+    .from("service_attachments")
+    .select("service_id, storage_path, mime_type")
+    .eq("studio_id", studioId)
+    .eq("show_public", true)
+    .like("mime_type", "image/%")
+    .order("created_at");
+  if (error) {
+    if (isMissingColumnError(error)) return {};
+    throw error;
+  }
+  const rows = (data ?? []).filter((r, i, all) => all.slice(0, i).filter((x) => x.service_id === r.service_id).length < 8);
+  const urls = await signAttachmentUrls(rows.map((r) => r.storage_path));
+  const byService: Record<string, string[]> = {};
+  rows.forEach((r, i) => {
+    if (!urls[i]) return;
+    (byService[r.service_id] ??= []).push(urls[i]!);
+  });
+  return byService;
 }

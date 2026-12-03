@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
 import { Label } from "@/components/ui/label";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 
 export interface AttendantOption {
   id: string;
@@ -48,20 +49,17 @@ export function AttendantFilter({
       <Label htmlFor="attendant-filter" className="text-sm text-muted-foreground">
         Atendente
       </Label>
-      <select
+      <ChoiceSelect
         id="attendant-filter"
         value={current}
         disabled={pending}
-        onChange={(event) => handleChange(event.target.value)}
-        className="h-9 rounded-md border border-border bg-background px-2 text-sm text-foreground"
-      >
-        <option value="todas">Todas</option>
-        {attendants.map((attendant) => (
-          <option key={attendant.id} value={attendant.id}>
-            {attendant.name}
-          </option>
-        ))}
-      </select>
+        onValueChange={handleChange}
+        className="min-w-44"
+        options={[
+          { value: "todas", label: "Todas" },
+          ...attendants.map((attendant) => ({ value: attendant.id, label: attendant.name })),
+        ]}
+      />
     </div>
   );
 }

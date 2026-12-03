@@ -61,7 +61,7 @@ export function DataRequestActions({
         </Button>
         <Button
           size="sm"
-          variant="ghost"
+          variant="outline"
           disabled={pending}
           onClick={() => resolver("recusada")}
         >

@@ -24,7 +24,7 @@ export function SignOutButton({ className }: { className?: string }) {
   }
 
   return (
-    <Button variant="ghost" size="sm" onClick={handleSignOut} className={cn("gap-2", className)}>
+    <Button variant="outline" size="sm" onClick={handleSignOut} className={cn("gap-2", className)}>
       <LogOut className="size-4" />
       Sair
     </Button>

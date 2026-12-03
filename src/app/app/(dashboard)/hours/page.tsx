@@ -17,8 +17,8 @@ export default async function HoursPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-10">
-      <header className="flex flex-col gap-1 border-b border-border pb-5">
-        <h1 className="text-2xl font-semibold text-foreground">Horários</h1>
+      <header className="flex flex-col gap-1">
+        <h1 className="page-title">Horários</h1>
         <p className="text-sm text-muted-foreground">
           Os dias e horários em que o seu link de agendamento oferece vagas.
         </p>

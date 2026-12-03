@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { FileText, ImagePlus, Loader2, X } from "lucide-react";
+import { Eye, EyeOff, FileText, ImagePlus, Loader2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { uploadServiceAttachmentAction } from "@/app/app/(dashboard)/services/actions";
@@ -24,11 +24,14 @@ interface Item {
   mime_type: string;
   size_bytes: number;
   url: string | null;
+  /** 0032 — mostrar esta foto na página de agendamento. */
+  show_public: boolean;
 }
 
 function toFormItem(item: Item): ServiceAttachmentItem {
-  if (item.id) return { id: item.id };
+  if (item.id) return { id: item.id, show_public: item.show_public };
   return {
+    show_public: item.show_public,
     storage_path: item.storage_path,
     file_name: item.file_name,
     mime_type: item.mime_type as Extract<ServiceAttachmentItem, { mime_type: string }>["mime_type"],
@@ -80,7 +83,7 @@ export function ServiceAttachmentsField({
         const result = await uploadServiceAttachmentAction(formData);
         if (result.ok) {
           const { attachment, url } = result;
-          setItems((prev) => [...prev, { key: attachment.storage_path, ...attachment, url }]);
+          setItems((prev) => [...prev, { key: attachment.storage_path, ...attachment, url, show_public: false }]);
         } else {
           newErrors.push(result.error);
         }
@@ -96,6 +99,10 @@ export function ServiceAttachmentsField({
     setItems((prev) => prev.filter((item) => item.key !== key));
   }
 
+  function togglePublic(key: string) {
+    setItems((prev) => prev.map((item) => (item.key === key ? { ...item, show_public: !item.show_public } : item)));
+  }
+
   const photos = items.filter((item) => isImageMime(item.mime_type));
   const documents = items.filter((item) => !isImageMime(item.mime_type));
 
@@ -105,6 +112,10 @@ export function ServiceAttachmentsField({
         <Label>Fotos e anexos</Label>
         <span className="text-xs text-muted-foreground">Opcional</span>
       </div>
+      <p className="-mt-1 text-xs text-muted-foreground">
+        Tudo aqui é só seu. Para uma foto aparecer para a cliente na página de agendamento, toque em
+        “Interna” para virar “Na página”.
+      </p>
 
       <div
         onDragOver={(e) => {
@@ -145,6 +156,21 @@ export function ServiceAttachmentsField({
                   aria-label={`Remover ${item.file_name}`}
                 >
                   <X className="size-3.5" />
+                </button>
+                {/* Foto de procedimento nasce INTERNA (pode ser antes/depois de
+                    uma cliente). Só o clique da dona a leva para a página. */}
+                <button
+                  type="button"
+                  onClick={() => togglePublic(item.key)}
+                  aria-pressed={item.show_public}
+                  title={item.show_public ? "Aparece na página de agendamento" : "Só você vê — clique para mostrar na página"}
+                  className={cn(
+                    "absolute inset-x-1 bottom-1 flex items-center justify-center gap-1 rounded-md px-1 py-0.5 text-[10px] font-semibold transition-colors",
+                    item.show_public ? "bg-primary text-primary-foreground" : "bg-black/60 text-white hover:bg-black/75"
+                  )}
+                >
+                  {item.show_public ? <Eye className="size-3" aria-hidden /> : <EyeOff className="size-3" aria-hidden />}
+                  {item.show_public ? "Na página" : "Interna"}
                 </button>
               </li>
             ))}

@@ -15,6 +15,7 @@ import {
 import { formatDateLocal, formatTimeLocal } from "@/lib/format";
 import { utcToLocalDate } from "@/lib/availability";
 import type { Block } from "@/lib/types";
+import { DatePicker } from "@/components/ui/date-picker";
 
 /**
  * Folgas e bloqueios — no mesmo desenho da semana de trabalho: um painel, uma
@@ -95,14 +96,13 @@ function NewBlockRow() {
           <Label htmlFor="block-date" className="text-xs text-muted-foreground">
             Data
           </Label>
-          <Input
+          <DatePicker
             id="block-date"
-            type="date"
             name="date"
             min={today}
             defaultValue={today}
             required
-            className="h-10 w-[10.5rem] bg-card text-[0.9375rem] tabular-nums"
+            className="h-10 w-52 text-[0.9375rem]"
           />
         </div>
 

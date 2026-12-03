@@ -23,8 +23,8 @@ export default async function AgentSettingsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="space-y-1 border-b border-border pb-5">
-        <h1 className="text-xl font-semibold text-foreground">Configuração IA</h1>
+      <header className="space-y-1">
+        <h1 className="page-title">Configuração IA</h1>
         <p className="text-sm text-muted-foreground">
           Uma atendente que responde as clientes no WhatsApp do salão, olha a sua agenda e marca o
           horário.

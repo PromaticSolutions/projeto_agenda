@@ -104,8 +104,8 @@ export default async function SuperAdminPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
-      <header className="space-y-1 border-b border-border pb-5">
-        <h1 className="text-xl font-semibold text-foreground">Visão geral</h1>
+      <header className="space-y-1">
+        <h1 className="page-title">Visão geral</h1>
         <p className="text-sm text-muted-foreground">
           Receita da plataforma e operação de todos os {overview.totalStudios} estúdios.
         </p>

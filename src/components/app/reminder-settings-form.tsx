@@ -25,6 +25,7 @@ import {
 } from "@/lib/reminders";
 import { formatTimeLocal } from "@/lib/format";
 import type { ReminderSettings } from "@/lib/types";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 
 const MIN_LENGTH = 10;
 const MAX_LENGTH = 1000;
@@ -52,6 +53,7 @@ export function ReminderSettingsForm({ settings }: { settings: ReminderSettings 
   );
 
   const [enabled, setEnabled] = useState(settings.enabled);
+  const [leadTime, setLeadTime] = useState(String(settings.lead_time_minutes));
   const [template, setTemplate] = useState(settings.message_template);
   const [includeLink, setIncludeLink] = useState(settings.include_link);
   const [linkUrl, setLinkUrl] = useState(settings.link_url ?? "");
@@ -111,18 +113,17 @@ export function ReminderSettingsForm({ settings }: { settings: ReminderSettings 
 
         <div className="flex flex-col gap-2 p-4">
           <Label htmlFor="lead_time_minutes">Quando avisar</Label>
-          <select
+          <ChoiceSelect
             id="lead_time_minutes"
             name="lead_time_minutes"
-            defaultValue={settings.lead_time_minutes}
-            className="h-9 w-full max-w-xs rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-          >
-            {REMINDER_LEAD_TIME_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            value={leadTime}
+            onValueChange={setLeadTime}
+            className="max-w-xs"
+            options={REMINDER_LEAD_TIME_OPTIONS.map((option) => ({
+              value: String(option.value),
+              label: option.label,
+            }))}
+          />
         </div>
       </section>
 

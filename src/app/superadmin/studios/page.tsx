@@ -37,8 +37,8 @@ export default async function SuperAdminStudiosPage({ searchParams }: StudiosPag
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
-      <header className="space-y-1 border-b border-border pb-5">
-        <h1 className="text-xl font-semibold text-foreground">Clientes</h1>
+      <header className="space-y-1">
+        <h1 className="page-title">Clientes</h1>
         <p className="text-sm text-muted-foreground">
           Cada estúdio da plataforma com o login da dona, uso e cobrança. Clique na linha para ver as métricas; o ícone de entrada abre a conta dela.
         </p>

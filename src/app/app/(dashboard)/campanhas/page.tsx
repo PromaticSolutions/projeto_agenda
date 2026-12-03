@@ -64,7 +64,7 @@ export default async function CampaignsPage({ searchParams }: PageProps) {
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="flex items-center gap-2 text-xl font-semibold text-foreground">
+          <h1 className="flex items-center gap-2 page-title">
             <Megaphone className="size-5 text-primary" aria-hidden /> Campanhas
           </h1>
           <p className="max-w-xl text-sm text-muted-foreground">

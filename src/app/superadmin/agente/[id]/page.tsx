@@ -75,9 +75,9 @@ export default async function SuperAdminAgentDetailPage({ params }: AgentPagePro
         <ArrowLeft className="size-4" /> Todos os salões
       </Link>
 
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold text-foreground">IA · {studio.name}</h1>
+          <h1 className="page-title">IA · {studio.name}</h1>
           <p className="text-sm text-muted-foreground">
             Responde o WhatsApp de /{studio.slug}. Ligado, começa nas próximas mensagens.
           </p>

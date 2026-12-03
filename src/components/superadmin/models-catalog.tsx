@@ -12,6 +12,7 @@ import { AGENT_PROVIDERS } from "@/lib/agent/providers";
 import { estimateReplyCostUsd, formatBrl, formatUsd, perMillion, TYPICAL_REPLY_TOKENS } from "@/lib/agent/cost";
 import { cn } from "@/lib/utils";
 import type { AgentProvider, IntegrationModel } from "@/lib/supabase/types";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 
 export interface CatalogIntegration {
   id: string;
@@ -23,8 +24,6 @@ export interface CatalogIntegration {
 
 type Sort = "preco" | "nome" | "contexto";
 
-const SELECT_CLASS =
-  "h-9 rounded-lg border border-input bg-transparent px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30";
 
 function hasPrice(m: IntegrationModel): boolean {
   return m.promptUsd != null && m.completionUsd != null;
@@ -121,13 +120,15 @@ export function ModelsCatalog({
         {integrations.length > 1 && (
           <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
             Chave
-            <select value={integration.id} onChange={(e) => setIntegrationId(e.target.value)} className={SELECT_CLASS}>
-              {integrations.map((i) => (
-                <option key={i.id} value={i.id}>
-                  {i.name} — {AGENT_PROVIDERS[i.provider].label}
-                </option>
-              ))}
-            </select>
+            <ChoiceSelect
+              value={integration.id}
+              onValueChange={setIntegrationId}
+              className="min-w-60"
+              options={integrations.map((i) => ({
+                value: i.id,
+                label: `${i.name} — ${AGENT_PROVIDERS[i.provider].label}`,
+              }))}
+            />
           </label>
         )}
         <div className="relative min-w-56 flex-1">
@@ -142,11 +143,16 @@ export function ModelsCatalog({
         </div>
         <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">
           Ordenar
-          <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className={SELECT_CLASS}>
-            <option value="preco">Mais barato primeiro</option>
-            <option value="nome">Nome</option>
-            <option value="contexto">Maior contexto</option>
-          </select>
+          <ChoiceSelect
+            value={sort}
+            onValueChange={(v) => setSort(v as Sort)}
+            className="min-w-52"
+            options={[
+              { value: "preco", label: "Mais barato primeiro" },
+              { value: "nome", label: "Nome" },
+              { value: "contexto", label: "Maior contexto" },
+            ]}
+          />
         </label>
         <label className="flex h-9 items-center gap-2 text-sm text-muted-foreground">
           <input

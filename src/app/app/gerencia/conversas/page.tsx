@@ -46,9 +46,9 @@ export default async function GerenciaConversasPage({ searchParams }: PageProps)
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold text-foreground">Conversas do salão</h1>
+          <h1 className="page-title">Conversas do salão</h1>
           <p className="text-sm text-muted-foreground">
             Acompanhamento em leitura — responder continua sendo com a atendente.
           </p>

@@ -71,7 +71,7 @@ export function ServicesView({ services }: { services: ServiceWithAttachments[] 
             <Button
               key={mode}
               type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
               onClick={() => changeView(mode)}
               aria-pressed={view === mode}

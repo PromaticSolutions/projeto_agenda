@@ -18,11 +18,10 @@ import { AGENT_TONES } from "@/lib/agent/providers";
 import { AGENT_TONE_EXAMPLES, handoffOptionsFor } from "@/lib/agent/studio-settings";
 import { cn } from "@/lib/utils";
 import type { AgentTone } from "@/lib/supabase/types";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 
 const MAX_INSTRUCTIONS = 4000;
 
-const SELECT_CLASS =
-  "h-9 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50";
 
 /** O nome interno de cada ferramenta, dito como a dona entende. */
 const TOOL_LABELS: Record<string, string> = {
@@ -194,18 +193,15 @@ export function AgentSettingsForm(props: AgentSettingsFormProps) {
 
         <div className="flex max-w-sm flex-col gap-2">
           <Label htmlFor="handoff_hours">Quando alguém da equipe responde</Label>
-          <select
+          <ChoiceSelect
             id="handoff_hours"
-            value={handoffHours}
-            onChange={(e) => setHandoffHours(Number(e.target.value))}
-            className={SELECT_CLASS}
-          >
-            {handoffOptions.map((o) => (
-              <option key={o.hours} value={o.hours}>
-                Ela fica quieta naquela conversa por {o.label}
-              </option>
-            ))}
-          </select>
+            value={String(handoffHours)}
+            onValueChange={(v) => setHandoffHours(Number(v))}
+            options={handoffOptions.map((o) => ({
+              value: String(o.hours),
+              label: `Ela fica quieta naquela conversa por ${o.label}`,
+            }))}
+          />
           <p className="text-xs text-muted-foreground">
             Assim as duas não respondem ao mesmo tempo. Vale para resposta pelo celular ou por Conversas.
           </p>

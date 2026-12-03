@@ -108,9 +108,9 @@ export default async function GerenciaPage({ searchParams }: GerenciaPageProps) 
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold text-foreground">{salon?.name ?? "Salão"}</h1>
+          <h1 className="page-title">{salon?.name ?? "Salão"}</h1>
           <p className="text-sm text-muted-foreground">
             {active.length} de {attendants.length}{" "}
             {attendants.length === 1 ? "atendente ativa" : "atendentes ativas"}.

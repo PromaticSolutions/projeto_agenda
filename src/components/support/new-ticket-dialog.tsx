@@ -130,7 +130,7 @@ export function NewTicketDialog({ label = "Abrir chamado" }: { label?: string })
           {error && <p className="text-sm text-destructive">{error}</p>}
 
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
               Cancelar
             </Button>
             <Button type="submit" disabled={pending || !subject.trim() || !body.trim()}>

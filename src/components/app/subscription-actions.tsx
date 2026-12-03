@@ -60,7 +60,7 @@ export function CancelSubscriptionButton() {
         }
       }}
     >
-      <Button type="submit" variant="ghost" size="sm" disabled={pending} className="text-muted-foreground">
+      <Button type="submit" variant="outline" size="sm" disabled={pending} className="text-muted-foreground">
         {pending ? "Cancelando…" : "Cancelar assinatura"}
       </Button>
     </form>

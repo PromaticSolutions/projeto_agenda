@@ -6,7 +6,16 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-export function CopyLinkButton({ url, className }: { url: string; className?: string }) {
+export function CopyLinkButton({
+  url,
+  className,
+  compact = false,
+}: {
+  url: string;
+  className?: string;
+  /** Só o ícone, com o texto para leitor de tela — para caber ao lado do endereço. */
+  compact?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
 
   async function handleCopy() {
@@ -21,9 +30,15 @@ export function CopyLinkButton({ url, className }: { url: string; className?: st
   }
 
   return (
-    <Button variant="outline" size="sm" onClick={handleCopy} className={cn("gap-2", className)}>
+    <Button
+      variant="outline"
+      size={compact ? "icon-sm" : "sm"}
+      onClick={handleCopy}
+      title={compact ? "Copiar link" : undefined}
+      className={cn(!compact && "gap-2", className)}
+    >
       {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-      {copied ? "Copiado" : "Copiar link"}
+      {compact ? <span className="sr-only">{copied ? "Copiado" : "Copiar link"}</span> : copied ? "Copiado" : "Copiar link"}
     </Button>
   );
 }

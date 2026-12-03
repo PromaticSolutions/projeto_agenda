@@ -21,8 +21,8 @@ export default async function RemindersPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="space-y-1 border-b border-border pb-5">
-        <h1 className="text-xl font-semibold text-foreground">Lembretes</h1>
+      <header className="space-y-1">
+        <h1 className="page-title">Lembretes</h1>
         <p className="text-sm text-muted-foreground">
           Mensagem automática enviada quando o horário do agendamento se aproxima.
         </p>

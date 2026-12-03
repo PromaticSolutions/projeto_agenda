@@ -30,10 +30,10 @@ export function ChartCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className={cn("panel panel-soft flex flex-col gap-3 p-4", className)}>
+    <section className={cn("panel panel-soft flex flex-col gap-4 p-5", className)}>
       <div>
-        <p className="section-label">{title}</p>
-        {subtitle && <p className="mt-0.5 text-sm text-foreground">{subtitle}</p>}
+        <h3 className="text-[1.0625rem] leading-snug font-semibold text-foreground">{title}</h3>
+        {subtitle && <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>}
       </div>
 
       <div className="min-w-0">{children}</div>

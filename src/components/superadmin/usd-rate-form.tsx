@@ -54,7 +54,7 @@ export function UsdRateForm({ rate }: { rate: number }) {
         {pending && <Loader2 className="size-3.5 animate-spin" />}
         Salvar
       </Button>
-      <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)} disabled={pending}>
+      <Button type="button" size="sm" variant="outline" onClick={() => setEditing(false)} disabled={pending}>
         Cancelar
       </Button>
     </div>

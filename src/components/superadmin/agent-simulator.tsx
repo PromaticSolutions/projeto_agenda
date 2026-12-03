@@ -79,7 +79,7 @@ export function AgentSimulator({
           <p className="mt-1 text-sm text-muted-foreground">{description}</p>
         </div>
         {bubbles.length > 0 && (
-          <Button type="button" variant="ghost" size="sm" onClick={() => setBubbles([])} disabled={pending}>
+          <Button type="button" variant="outline" size="sm" onClick={() => setBubbles([])} disabled={pending}>
             <RotateCcw className="size-4" /> Recomeçar
           </Button>
         )}

@@ -313,7 +313,7 @@ export function CampaignComposer({
                 <Button type="button" variant="outline" size="sm" onClick={() => fileRef.current?.click()} disabled={uploading}>
                   Trocar foto
                 </Button>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setImageUrl(null)} disabled={uploading}>
+                <Button type="button" variant="outline" size="sm" onClick={() => setImageUrl(null)} disabled={uploading}>
                   <Trash2 className="size-4" /> Remover
                 </Button>
               </div>

@@ -11,6 +11,7 @@ import {
 } from "@/app/app/(dashboard)/settings/actions";
 import { onlyDigits } from "@/lib/validation";
 import type { Studio } from "@/lib/types";
+import { DatePicker } from "@/components/ui/date-picker";
 
 /** 000.000.000-00 enquanto digita; o servidor volta a guardar só os dígitos. */
 function maskCpf(value: string): string {
@@ -67,10 +68,12 @@ export function StudioProfileForm({ studio, email }: { studio: Studio; email: st
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="owner_birth_date">Data de nascimento</Label>
-            <Input
+            <DatePicker
               id="owner_birth_date"
               name="owner_birth_date"
-              type="date"
+              withWeekday={false}
+              yearPicker
+              placeholder="Escolher data de nascimento"
               defaultValue={studio.owner_birth_date ?? ""}
             />
           </div>
@@ -99,10 +102,10 @@ export function StudioProfileForm({ studio, email }: { studio: Studio; email: st
 
           <div className="flex flex-col gap-2">
             <Label htmlFor="acquired_at">Data de aquisição</Label>
-            <Input
+            <DatePicker
               id="acquired_at"
               name="acquired_at"
-              type="date"
+              withWeekday={false}
               defaultValue={studio.acquired_at ?? ""}
             />
             <p className="text-xs text-muted-foreground">Quando o sistema foi contratado.</p>

@@ -29,8 +29,8 @@ export default async function SuperAdminLeadsPage() {
 
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-5">
-      <header className="space-y-1 border-b border-border pb-5">
-        <h1 className="text-xl font-semibold text-foreground">Leads</h1>
+      <header className="space-y-1">
+        <h1 className="page-title">Leads</h1>
         <p className="text-sm text-muted-foreground">
           Cada pessoa que preencheu o formulário da página inicial. O registro fica
           aqui mesmo quando o aviso no WhatsApp não sai.

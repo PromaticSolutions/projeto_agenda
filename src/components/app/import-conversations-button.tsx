@@ -100,7 +100,7 @@ export function ImportConversationsButton({ hasConversations }: { hasConversatio
         </div>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
+          <Button variant="outline" onClick={() => setOpen(false)} disabled={pending}>
             Agora não
           </Button>
           <Button onClick={runImport} disabled={pending} className="bg-cta text-primary-foreground hover:opacity-90">

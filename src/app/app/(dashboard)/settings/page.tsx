@@ -12,8 +12,8 @@ export default async function SettingsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="space-y-1 border-b border-border pb-5">
-        <h1 className="text-xl font-semibold text-foreground">Configurações</h1>
+      <header className="space-y-1">
+        <h1 className="page-title">Configurações</h1>
         <p className="text-sm text-muted-foreground">
           Dados do responsável e do estabelecimento.
         </p>

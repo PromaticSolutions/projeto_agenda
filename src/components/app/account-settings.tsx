@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PhoneInput } from "@/components/ui/phone-input";
 import { ImageUploadField } from "@/components/app/image-upload-field";
+import { StudioHero } from "@/components/public/studio-hero";
 import { getStudioPublicUrl } from "@/lib/format";
 import type { Studio } from "@/lib/types";
 
@@ -100,6 +101,8 @@ export function AccountSettings({ studio }: { studio: Studio }) {
   const [name, setName] = useState(studio.name);
   const [slug, setSlug] = useState(studio.slug);
   const [color, setColor] = useState(studio.brand_color);
+  const [logoPreview, setLogoPreview] = useState(studio.logo_url ?? "");
+  const [bannerPreview, setBannerPreview] = useState(studio.banner_url ?? "");
   const publicUrl = getStudioPublicUrl(slug || studio.slug);
 
   return (
@@ -191,6 +194,7 @@ export function AccountSettings({ studio }: { studio: Studio }) {
               // imagem sua. Colar endereço de terceiro abria porta para o logo
               // sumir da página no dia em que aquele site saísse do ar.
               allowUrl={false}
+              onPreviewChange={setLogoPreview}
             />
             <ImageUploadField
               kind="banner"
@@ -199,7 +203,41 @@ export function AccountSettings({ studio }: { studio: Studio }) {
               aspect="wide"
               defaultValue={studio.banner_url}
               hint="Imagem de capa da página pública."
+              onPreviewChange={setBannerPreview}
             />
+          </div>
+        </section>
+
+        {/* Prévia ao vivo: o MESMO componente do topo da página pública, com o
+            que está na tela agora (antes de salvar). */}
+        <section className="panel overflow-hidden">
+          <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <div>
+              <h2 className="font-medium text-foreground">Como a sua cliente vê</h2>
+              <p className="text-sm text-muted-foreground">
+                O topo da sua página de agendamento, com o que está nesta tela — antes mesmo de salvar.
+              </p>
+            </div>
+          </header>
+          <div className="bg-muted/40 p-4 sm:p-6">
+            <div className="mx-auto max-w-2xl overflow-hidden rounded-xl border border-border bg-background pb-4 shadow-[var(--shadow-card-soft)]">
+              <div className="flex items-center gap-1.5 border-b border-border bg-card px-3 py-2">
+                <span className="size-2 rounded-full bg-border" />
+                <span className="size-2 rounded-full bg-border" />
+                <span className="size-2 rounded-full bg-border" />
+                <span className="ml-2 truncate rounded-md bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">
+                  {publicUrl.replace(/^https?:\/\//, "")}
+                </span>
+              </div>
+              <StudioHero
+                preview
+                name={name}
+                logoUrl={logoPreview || null}
+                bannerUrl={bannerPreview || null}
+                brandColor={/^#[0-9a-f]{6}$/i.test(color) ? color : studio.brand_color}
+                whatsapp={studio.whatsapp}
+              />
+            </div>
           </div>
         </section>
 
@@ -216,7 +254,7 @@ export function AccountSettings({ studio }: { studio: Studio }) {
             href={publicUrl}
             target="_blank"
             rel="noreferrer"
-            className="flex items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground shadow-[0_1px_1px_rgb(74_44_60/0.04)] transition-colors hover:bg-muted"
           >
             <ExternalLink className="size-4" /> Abrir página pública
           </a>

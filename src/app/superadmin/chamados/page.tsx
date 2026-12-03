@@ -37,8 +37,8 @@ export default async function SuperAdminTicketsPage({ searchParams }: ChamadosPa
 
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
-      <header className="space-y-1 border-b border-border pb-5">
-        <h1 className="flex items-center gap-2 text-xl font-semibold text-foreground">
+      <header className="space-y-1">
+        <h1 className="flex items-center gap-2 page-title">
           <LifeBuoy className="size-5 text-primary" aria-hidden /> Chamados
         </h1>
         <p className="text-sm text-muted-foreground">

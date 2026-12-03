@@ -11,7 +11,7 @@ export type ServiceAttachment = Database["public"]["Tables"]["service_attachment
 export type ServiceAttachmentView = Pick<
   ServiceAttachment,
   "id" | "storage_path" | "file_name" | "mime_type" | "size_bytes"
-> & { url: string | null };
+> & { url: string | null; show_public: boolean };
 /** O que a tela de Serviços recebe: o serviço e os anexos dele. */
 export type ServiceWithAttachments = Service & { attachments: ServiceAttachmentView[] };
 export type WorkingHour = Database["public"]["Tables"]["working_hours"]["Row"];

@@ -298,7 +298,7 @@ export function BookingsToolbar({
 
         {hasFilters && (
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             className="h-9"
             onClick={() =>

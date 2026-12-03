@@ -87,10 +87,10 @@ export default async function StudioDetailPage({ params }: StudioDetailPageProps
         <ArrowLeft className="size-4" /> Voltar para clientes
       </Link>
 
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold text-foreground">{studio.name}</h1>
+            <h1 className="page-title">{studio.name}</h1>
             {detail.isAtRisk && <Badge variant="destructive">Sem agenda 14d+</Badge>}
             {billing && billing.overdueInvoices > 0 && (
               <Badge variant="destructive">

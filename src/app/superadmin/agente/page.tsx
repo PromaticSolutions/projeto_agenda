@@ -52,7 +52,7 @@ export default async function SuperAdminAgentPage() {
   return (
     <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
       <header className="space-y-1">
-        <h1 className="flex items-center gap-2 text-xl font-semibold text-foreground">
+        <h1 className="flex items-center gap-2 page-title">
           <Bot className="size-5 text-primary" aria-hidden /> IA
         </h1>
         <p className="text-sm text-muted-foreground">

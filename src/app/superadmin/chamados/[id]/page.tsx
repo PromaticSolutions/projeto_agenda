@@ -37,13 +37,13 @@ export default async function SuperAdminTicketPage({ params }: TicketAdminPagePr
         <ArrowLeft className="size-4" /> Todos os chamados
       </Link>
 
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <p className="text-xs text-muted-foreground">
             #{ticket.number} · {CATEGORY_LABEL[ticket.category]} · aberto em {formatDateLocal(opened)},{" "}
             {formatTimeLocal(opened)}
           </p>
-          <h1 className="text-xl font-semibold break-words text-foreground">{ticket.subject}</h1>
+          <h1 className="page-title break-words">{ticket.subject}</h1>
           {studio && (
             <p className="text-sm text-muted-foreground">
               <Link href={`/superadmin/studios/${studio.id}`} className="font-medium text-foreground hover:underline">

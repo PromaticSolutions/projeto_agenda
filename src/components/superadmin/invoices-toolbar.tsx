@@ -110,7 +110,7 @@ export function InvoicesToolbar({
 
       {hasFilters && (
         <Button
-          variant="ghost"
+          variant="outline"
           size="sm"
           onClick={() => push({ filter: DEFAULT_INVOICE_FILTER, month: undefined, query: "" })}
         >

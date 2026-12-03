@@ -114,7 +114,7 @@ export function StudiosToolbar({
 
         {hasFilters && (
           <Button
-            variant="ghost"
+            variant="outline"
             size="sm"
             onClick={() => push({ filter: DEFAULT_STUDIO_FILTER, sort: DEFAULT_STUDIO_SORT, query: "" })}
           >

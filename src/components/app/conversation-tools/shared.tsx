@@ -9,6 +9,7 @@ import type {
   ConversationTools,
   ConversationToolService,
 } from "@/app/app/(dashboard)/conversations/actions";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 
 /** Peças repetidas entre as ferramentas do painel de atendimento. */
 
@@ -87,7 +88,7 @@ export function FieldLabel({ htmlFor, children }: { htmlFor?: string; children: 
   );
 }
 
-/** Serviço por `<select>` nativo: no celular abre a roda do sistema, que é o mais rápido. */
+/** Serviço numa lista no visual do Timely. */
 export function ServiceSelect({
   id,
   services,
@@ -100,13 +101,12 @@ export function ServiceSelect({
   onChange: (serviceId: string) => void;
 }) {
   return (
-    <select id={id} value={value} onChange={(event) => onChange(event.target.value)} className={FIELD_CLASS}>
-      {services.map((service) => (
-        <option key={service.id} value={service.id}>
-          {service.name}
-        </option>
-      ))}
-    </select>
+    <ChoiceSelect
+      id={id}
+      value={value}
+      onValueChange={onChange}
+      options={services.map((service) => ({ value: service.id, label: service.name }))}
+    />
   );
 }
 

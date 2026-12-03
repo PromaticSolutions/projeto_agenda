@@ -31,6 +31,8 @@ import {
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Client, Service } from "@/lib/types";
+import { DatePicker } from "@/components/ui/date-picker";
+import { ChoiceSelect } from "@/components/ui/choice-select";
 
 interface Slot {
   start: string;
@@ -264,12 +266,11 @@ export function ManualBookingDialog({
 
             <div className="flex flex-col gap-2">
               <Label htmlFor="manual_date">Data</Label>
-              <Input
+              <DatePicker
                 id="manual_date"
-                type="date"
                 required
                 value={date}
-                onChange={(e) => handleSelectDate(e.target.value)}
+                onChange={handleSelectDate}
               />
             </div>
 
@@ -356,19 +357,18 @@ export function ManualBookingDialog({
             {clients.length > 0 && (
               <div className="flex flex-col gap-2">
                 <Label htmlFor="manual_client_pick">Cliente</Label>
-                <select
+                <ChoiceSelect
                   id="manual_client_pick"
                   value={pickedClientId}
-                  onChange={(e) => handlePickClient(e.target.value)}
-                  className="h-9 w-full rounded-md border border-input bg-transparent px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
-                  <option value="">Nova cliente (digitar abaixo)</option>
-                  {clients.map((client) => (
-                    <option key={client.id} value={client.id}>
-                      {client.name} — {formatPhoneDisplay(client.phone)}
-                    </option>
-                  ))}
-                </select>
+                  onValueChange={handlePickClient}
+                  options={[
+                    { value: "", label: "Nova cliente (digitar abaixo)" },
+                    ...clients.map((client) => ({
+                      value: client.id,
+                      label: `${client.name} — ${formatPhoneDisplay(client.phone)}`,
+                    })),
+                  ]}
+                />
               </div>
             )}
 

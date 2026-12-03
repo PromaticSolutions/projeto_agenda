@@ -41,7 +41,7 @@ export default async function SuperAdminWhatsAppPage() {
   return (
     <div className="flex flex-col gap-6">
       <header className="border-b border-border pb-5">
-        <h1 className="text-xl font-semibold text-foreground">WhatsApp da plataforma</h1>
+        <h1 className="page-title">WhatsApp da plataforma</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Cada formulário preenchido na página inicial vira uma mensagem no número que recebe.
         </p>

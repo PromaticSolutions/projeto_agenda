@@ -115,8 +115,8 @@ export default async function SubscriptionPage({
     <div className="flex flex-col gap-6">
       {IS_DEV && <PreviewSwitcher current={ver} />}
 
-      <header className="space-y-1 border-b border-border pb-5">
-        <h1 className="text-xl font-semibold text-foreground">Assinatura</h1>
+      <header className="space-y-1">
+        <h1 className="page-title">Assinatura</h1>
         <p className="text-sm text-muted-foreground">
           Seu plano do Timely e o histórico de pagamentos.
         </p>

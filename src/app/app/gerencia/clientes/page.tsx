@@ -30,9 +30,9 @@ export default async function GerenciaClientesPage({ searchParams }: PageProps) 
 
   return (
     <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-border pb-5">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
-          <h1 className="text-xl font-semibold text-foreground">Clientes do salão</h1>
+          <h1 className="page-title">Clientes do salão</h1>
           <p className="text-sm text-muted-foreground">
             {clients.length} {clients.length === 1 ? "cliente" : "clientes"} nas agendas das suas
             atendentes.
