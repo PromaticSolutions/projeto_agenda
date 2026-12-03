@@ -86,6 +86,7 @@ function ConfirmationBody({ email }: { email: string }) {
     const { error } = await createBrowserSupabaseClient().auth.resend({
       type: "signup",
       email,
+      options: { emailRedirectTo: `${window.location.origin}/auth/confirm` },
     });
 
     setResending(false);

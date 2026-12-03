@@ -33,7 +33,13 @@ export function SignupForm() {
 
     setLoading(true);
     const supabase = createBrowserSupabaseClient();
-    const { data, error: signUpError } = await supabase.auth.signUp({ email, password });
+    const { data, error: signUpError } = await supabase.auth.signUp({
+      email,
+      password,
+      // Reserva: vale só se o template do painel ainda usar o link padrão. O
+      // template do Timely já aponta para /auth/confirm com token_hash.
+      options: { emailRedirectTo: `${window.location.origin}/auth/confirm` },
+    });
     setLoading(false);
 
     if (signUpError) {

@@ -278,8 +278,12 @@ otp_expiry = 3600
 # Emails) ou por `supabase config push` — e o push leva junto TODO o resto
 # deste [auth], incluindo o site_url de localhost logo acima.
 [auth.email.template.confirmation]
-subject = "Confirme seu e-mail — Agenda Online"
+subject = "Confirme seu e-mail — Timely"
 content_path = "./supabase/templates/confirmation.html"
+
+[auth.email.template.recovery]
+subject = "Crie uma nova senha — Timely"
+content_path = "./supabase/templates/recovery.html"
 
 # Uncomment to customize email template
 # [auth.email.template.invite]

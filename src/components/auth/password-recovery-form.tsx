@@ -22,7 +22,9 @@ export function PasswordRecoveryForm() {
     setLoading(true);
     setError(null);
     const { error: recoveryError } = await createBrowserSupabaseClient().auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
+      // Passa por /auth/confirm, que cria a sessão no servidor e segue para a
+      // tela de nova senha.
+      redirectTo: `${window.location.origin}/auth/confirm?next=/reset-password`,
     });
     setLoading(false);
     if (recoveryError) {
